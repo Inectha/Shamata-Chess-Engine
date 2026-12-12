@@ -1,0 +1,15 @@
+# Rust build artifacts
+/target/
+
+# Large external training data, tablebases, and calibration binaries (not for git source)
+/data/
+/syzygy/
+/baselines/
+/release/Archive/
+*.exe
+*.pdb
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+*.log

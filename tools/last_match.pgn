@@ -1,0 +1,120 @@
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "1"]
+[White "Shamata 0.15.0"]
+[Black "Stockfish 19 (Elo 3000)"]
+[Result "0-1"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[Termination "checkmate"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... c5 2. Nf3 Nc6 3. Nc3 Nd4 4. b3 g6 5. Bb2 Bg7 6. Nxd4 cxd4 7. Nb5 d5 8. exd5 a6 9. Nxd4 Qxd5 10. c3 e5 11. Nf3 Qa5 12. b4 Qc7 13. h4 e4 14. Nd4 Nh6 15. Qa4+ Bd7 16. Qa5 b6 17. Qd5 O-O 18. h5 Rfd8 19. hxg6 hxg6 20. Qg5 Nf5 21. Nxf5 Bxf5 22. a4 Rd6 23. a5 Rad8 24. axb6 Qd7 25. Bc1 Bxc3 26. Ra2 Bf6 27. Qh6 Qc8 28. Ba3 g5 29. g4 Bg6 30. b7 Qc7 31. Rh3 Rd5 32. Rh1 e3 33. fxe3 Qg3+ 34. Ke2 Qxg4+ 35. Ke1 Qg3+ 36. Ke2 Bf5 37. d4 Rxd4 38. Bh3 Bg4+ 39. Bxg4 Qg2+ 40. Ke1 Rd1+ 41. Bxd1 Bc3+ 42. Rd2 Bxd2# 0-1
+
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "2"]
+[White "Stockfish 19 (Elo 3000)"]
+[Black "Shamata 0.15.0"]
+[Result "1-0"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[Termination "checkmate"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... e5 2. Nf3 d6 3. Bc4 Be7 4. d4 exd4 5. O-O c5 6. c3 Nf6 7. cxd4 Nxe4 8. Qc2 d5 9. dxc5 Be6 10. Be3 Nd7 11. Rd1 Nxf2 12. Qxf2 dxc4 13. Na3 O-O 14. h3 Rc8 15. Nb5 Rxc5 16. Bxc5 Bxc5 17. Nbd4 Bd5 18. Rac1 Re8 19. Kh1 Nf6 20. Qh4 Re4 21. Qf2 Qb6 22. Qd2 Bb4 23. Qc2 Bd6 24. Nf5 Rf4 25. Nxd6 Qxd6 26. Qe2 b5 27. Qe5 Qxe5 28. Nxe5 Rf5 29. Nf3 h5 30. Nd4 Rf2 31. Rc2 Bxg2+ 32. Kh2 Rxc2 33. Nxc2 Bd5 34. Nd4 b4 35. Nc2 a5 36. a3 b3 37. Ne3 c3 38. Nxd5 Nxd5 39. Rxd5 cxb2 40. Rd1 a4 41. Rb1 g5 42. Rxb2 Kh7 43. Rd2 Kg6 44. Rd5 f5 45. Ra5 f4 46. Rxa4 f3 47. Rd4 g4 48. Kg3 b2 49. Rd6+ Kf7 50. Rb6 h4+ 51. Kf2 gxh3 52. Rxb2 h2 53. Rb1 Kf6 54. Kxf3 Kg5 55. Re1 Kf6 56. Rb1 Kg5 57. Kg2 h1=N 58. Kxh1 Kf4 59. Kg2 Ke3 60. Kh3 Kd2 61. Rb2+ Kc1 62. Rb7 Kd1 63. Rb2 Kc1 64. Rb4 Kd1 65. Rxh4 Kc1 66. Rd4 Kb1 67. Rg4 Ka1 68. Rh4 Kb1 69. Rc4 Ka1 70. a4 Kb1 71. a5 Ka1 72. a6 Kb1 73. a7 Ka1 74. a8=Q+ Kb1 75. Qg2 Ka1 76. Re4 Kb1 77. Re1# 1-0
+
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "3"]
+[White "Shamata 0.15.0"]
+[Black "Stockfish 19 (Elo 3000)"]
+[Result "1/2-1/2"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1"]
+[Termination "insufficient-material"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... e6 2. c4 Bb4+ 3. Nc3 c5 4. d5 Qe7 5. Bd2 d6 6. e3 Nf6 7. Nf3 exd5 8. Nxd5 Nxd5 9. cxd5 a5 10. Qa4+ Nd7 11. Bxb4 cxb4 12. a3 Qf6 13. axb4 Qxb2 14. bxa5 Ke7 15. Qd4 Qxd4 16. Nxd4 Nf6 17. Bd3 Nxd5 18. Kd2 Nb4 19. Rhb1 Na6 20. Bxa6 Rxa6 21. Rb6 Kd7 22. h4 Re8 23. f4 h6 24. h5 Kd8 25. Rxa6 bxa6 26. Rb1 g6 27. Rb6 Kd7 28. hxg6 fxg6 29. Nc6 h5 30. Na7 g5 31. Nxc8 Rxc8 32. Ke2 gxf4 33. exf4 Rg8 34. Rxa6 h4 35. f5 Rg5 36. Ra7+ Kc6 37. f6 Rxg2+ 38. Kf3 Rg8 39. f7 Rf8 40. Re7 Kb5 41. Kg4 Kxa5 42. Kxh4 Kb5 43. Kg5 d5 44. Kf5 d4 45. Rb7+ Kc4 46. Ke4 d3 47. Rc7+ Kb5 48. Kxd3 Kb6 49. Rc1 Kb5 50. Ra1 Kc6 51. Rb1 Kc5 52. Ra1 Rxf7 53. Rb1 Re7 54. Ra1 Kd5 55. Rb1 Re8 56. Ra1 Rh8 57. Rb1 Kc5 58. Ra1 Rh3+ 59. Kc2 Kb5 60. Rb1+ Kc5 61. Ra1 Kd6 62. Rb1 Ke5 63. Ra1 Kf5 64. Rb1 Ra3 65. Rc1 Ke5 66. Rb1 Ra8 67. Rc1 Rc8+ 68. Kb1 Rxc1+ 69. Kxc1 1/2-1/2
+
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "4"]
+[White "Stockfish 19 (Elo 3000)"]
+[Black "Shamata 0.15.0"]
+[Result "1-0"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1"]
+[Termination "checkmate"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... Nf6 2. Nf3 g6 3. e3 e6 4. Bd3 c5 5. c3 d5 6. O-O c4 7. Be2 b5 8. a4 Qa5 9. Nfd2 h5 10. b3 Bg7 11. Bb2 Qc7 12. axb5 cxb3 13. Qxb3 Nbd7 14. c4 dxc4 15. Nxc4 Ng4 16. g3 O-O 17. Ba3 Bb7 18. Bd6 Qd8 19. Bxf8 Qxf8 20. Nbd2 Bd5 21. Bf3 Bxf3 22. Nxf3 Qd8 23. h3 Nh6 24. Rfd1 g5 25. Nce5 g4 26. hxg4 hxg4 27. Ne1 Nxe5 28. dxe5 Qe8 29. Rac1 Rb8 30. Rc4 Bxe5 31. Rc5 Bg7 32. Qc4 Qe7 33. Rc7 Qa3 34. Rc8+ Rxc8 35. Qxc8+ Kh7 36. Qc2+ Kg8 37. Qc4 Qe7 38. e4 Kh7 39. Ng2 Bf6 40. Qc6 Qa3 41. Ne3 Be5 42. Kg2 Qb2 43. Qc5 Bg7 44. Qg5 Qb4 45. Qf4 e5 46. Qg5 Qxe4+ 47. Kg1 Qa4 48. Qh5 f6 49. Qh1 Kg6 50. Qc6 a5 51. Qc4 Qxc4 52. Nxc4 Nf5 53. Rd8 Nd4 54. b6 Ne6 55. b7 Nxd8 56. b8=Q Nf7 57. Nxa5 e4 58. Qe8 e3 59. Qe4+ f5 60. Qe6+ Bf6 61. Qxe3 Ne5 62. Qb3 Kg5 63. Qe3+ Kg6 64. Nb7 Bg7 65. Qb6+ Bf6 66. Kh1 Nf7 67. Qc6 Kg7 68. Qd7 Kg6 69. Qe6 Kg7 70. Qd7 Kg6 71. Qe8 Kg7 72. Qe6 Bb2 73. Qxf5 Ba3 74. Qxg4+ Kf8 75. Kg2 Be7 76. Qc8+ Kg7 77. Qe6 Kf8 78. f3 Ng5 79. Qd5 Nh7 80. Nd8 Ke8 81. Nc6 Bf6 82. Qh5+ Kf8 83. Qg6 Bc3 84. Qd3 Ng5 85. Qf5+ Ke8 86. Qxg5 Kf7 87. Qg4 Bh8 88. Qf5+ Kg8 89. Ne7+ Kg7 90. Kf1 Kh6 91. Qg6# 1-0
+
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "5"]
+[White "Shamata 0.15.0"]
+[Black "Stockfish 19 (Elo 3000)"]
+[Result "0-1"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - 0 1"]
+[Termination "checkmate"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... e5 2. Nc3 Nf6 3. Nf3 Nc6 4. e4 Bb4 5. d3 Bc5 6. Bg5 h6 7. Bh4 g5 8. Bg3 d6 9. Na4 Nd7 10. Nd2 h5 11. h4 g4 12. Nb3 a5 13. Nbxc5 Nxc5 14. Nxc5 dxc5 15. Qd2 Rg8 16. Qh6 Qd6 17. Qxh5 Qf6 18. Rg1 Be6 19. Be2 Rg6 20. f3 O-O-O 21. fxg4 Rh8 22. g5 Qg7 23. Qf3 Nd4 24. Qf2 f6 25. O-O-O a4 26. Rdf1 a3 27. bxa3 fxg5 28. h5 Rgh6 29. Bd1 Kb8 30. Rh1 g4 31. a4 Bd7 32. a5 Qe7 33. Kb2 Qd6 34. Qd2 Rxh5 35. Rxh5 Rxh5 36. Qf2 Ka7 37. Qf8 Be6 38. Qe8 Nc6 39. Bc2 Rh7 40. Be1 Re7 41. Qh8 Rf7 42. Rxf7 Bxf7 43. Bc3 Be6 44. Kb1 Bf7 45. a3 Be6 46. Qf6 Bc8 47. Qg5 Kb8 48. Qg7 Qd8 49. Bxe5 Nxe5 50. Qxe5 Qf8 51. Qg3 Qf1+ 52. Kb2 Qe2 53. Kc1 Qf1+ 54. Kd2 Qg1 55. Bd1 Qd4 56. a4 Bd7 57. Bxg4 Qg7 58. Ke3 Qxg4 59. Qxg4 Bxg4 60. Kf4 Be2 61. Ke3 Bd1 62. e5 Kc8 63. Ke4 Bxa4 64. g4 Bc2 65. g5 Kd7 66. Ke3 Ke7 67. g6 Ke6 68. Ke4 Bb1 69. Ke3 Bc2 70. Ke4 Ba4 71. Kf4 Bd7 72. g7 Kf7 73. Ke4 Bc6+ 74. Kf5 Kxg7 75. Ke6 Kf8 76. Kf6 Bg2 77. Ke6 Bc6 78. Kf6 Bg2 79. Ke6 Ke8 80. Kf5 Bf3 81. Ke6 Bc6 82. Kf6 Bd7 83. e6 Ba4 84. Ke5 Ke7 85. Kd5 Bc2 86. d4 cxd4 87. Kxd4 Bf5 88. c5 c6 89. Kc4 Bc2 90. Kc3 Bh7 91. Kb3 Kxe6 92. Kc4 Bb1 93. Kc3 Bg6 94. Kd2 Kd5 95. Ke2 Kxc5 96. Kf1 Bh7 97. Ke1 Kc4 98. Kd2 c5 99. Ke3 Bb1 100. Kf4 Kd4 101. Kg4 Be4 102. Kg5 Bb1 103. Kg4 c4 104. Kf3 Bg6 105. Kf2 Be4 106. Kg3 Bb1 107. Kf3 c3 108. Kg4 Be4 109. Kg5 c2 110. Kf6 Kd3 111. Ke6 c1=Q 112. Ke7 Bh7 113. Kf6 Qf4+ 114. Ke7 Qe5+ 115. Kf7 Kd4 116. a6 Qc7+ 117. Kf6 Qd8+ 118. Kg7 Qe7+ 119. Kh8 Bg6 120. axb7 Qf7 121. b8=Q Qf6+ 122. Kg8 Bf7+ 123. Kh7 Bg6+ 124. Kh6 Be4+ 125. Kh5 Bf3# 0-1
+
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "6"]
+[White "Stockfish 19 (Elo 3000)"]
+[Black "Shamata 0.15.0"]
+[Result "1/2-1/2"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - 0 1"]
+[Termination "50-move"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... c5 2. Nf3 Nc6 3. e3 Nf6 4. d4 cxd4 5. Nxd4 e5 6. Nc2 d5 7. Be2 Bf5 8. Bd3 e4 9. Be2 dxc4 10. Qxd8+ Rxd8 11. O-O Ne5 12. Nd4 Bg6 13. b3 Nd3 14. h3 Bc5 15. Nc3 cxb3 16. Bxd3 exd3 17. Nxb3 Be7 18. a4 h5 19. f3 h4 20. Ba3 Nh5 21. Rfd1 Bf6 22. Rac1 Ng3 23. Kf2 Rh5 24. Nb5 Rxb5 25. axb5 Ne2 26. Rc4 Nc3 27. Ke1 Nxb5 28. Bc5 Rc8 29. Rdc1 Kd7 30. Nd4 Nd6 31. Bxd6 Rxc4 32. Rxc4 Kxd6 33. Kd2 a6 34. Nb3 b5 35. Rc5 Be7 36. Rc8 Kd7 37. Rg8 Bb4+ 38. Kd1 a5 39. Nd4 Bc5 40. Nxb5 Bxe3 41. Ra8 Kc6 42. Na3 Kc5 43. Rxa5+ Kb4 44. Ra8 Bf4 45. Ra6 Bf5 46. Ra7 Be6 47. Nb1 g5 48. Rb7+ Kc4 49. Ke1 Kd4 50. Rb4+ Kc5 51. Rb7 f5 52. Nd2 g4 53. Rg7 gxh3 54. gxh3 Kd4 55. Re7 Bd5 56. Kd1 Bc6 57. Ra7 Ke3 58. Ra5 Bg3 59. Nc4+ Kxf3 60. Rxf5+ Ke4 61. Rf7 Kd4 62. Nb2 Kc3 63. Rf6 Bd7 64. Kc1 d2+ 65. Kb1 Bxh3 66. Rf3+ Kd4 67. Kc2 Bg4 68. Ra3 Ke4 69. Kxd2 Bd6 70. Rb3 Bf4+ 71. Ke1 h3 72. Kf2 h2 73. Kg2 Kf5 74. Rd3 Kg5 75. Nd1 Bc8 76. Rb3 Bd7 77. Rc3 Be6 78. Ne3 Kh4 79. Kh1 Kh5 80. Rd3 Kg6 81. Ng2 Kg5 82. Rc3 Bb8 83. Rc6 Bd7 84. Rc5+ Kg4 85. Ne1 Bd6 86. Rc3 Be5 87. Rc1 Bf5 88. Rd1 Bg6 89. Rd7 Be8 90. Rd1 Bb5 91. Rd8 Kf5 92. Rd2 Bc6+ 93. Nf3 Ba8 94. Rg2 Bc7 95. Nh4+ Ke6 96. Nf3 Kd7 97. Rxh2 Bxf3+ 98. Kg1 Bd1 99. Rd2+ Kc6 100. Rd3 Bc2 101. Rc3+ Kb5 102. Kf1 Bb1 103. Rb3+ Ka4 104. Rxb1 Bh2 105. Kf2 Bf4 106. Kf3 Bd2 107. Ke4 Bc3 108. Kd3 Be5 109. Kc4 Ka3 110. Kd5 Bb2 111. Rh1 Bc3 112. Rh6 Be1 113. Kc4 Bd2 114. Rb6 Be1 115. Rb3+ Ka2 116. Rf3 Ba5 117. Rf5 Be1 118. Rh5 Bg3 119. Rd5 Be1 120. Rh5 Bg3 121. Rb5 Be1 122. Rb3 Bd2 123. Rh3 Be1 124. Rh2+ Ka3 125. Rh3+ Ka2 126. Rh2+ Ka3 127. Rh1 Bd2 128. Rf1 Bg5 129. Kc3 Ka2 130. Rf7 Bd8 131. Rf2+ Ka3 132. Rf8 Ba5+ 133. Kc2 Be1 134. Ra8+ Kb4 135. Re8 Bf2 136. Kd3 Bg1 137. Ke4 Bf2 138. Rb8+ Ka3 139. Rb1 Bg3 140. Kd5 Bf2 141. Ke5 Be3 142. Kd5 Bd2 143. Kc4 Ka2 144. Rb6 Be1 145. Kd3 Bf2 146. Rb5 Be1 147. Rb6 Bf2 148. Rb4 Bc5 149. Rb8 Bf2 150. Kc2 Ka3 151. Ra8+ Kb4 152. Kd1 Bg1 153. Rd8 Bf2 154. Rd3 1/2-1/2
+
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "7"]
+[White "Shamata 0.15.0"]
+[Black "Stockfish 19 (Elo 3000)"]
+[Result "0-1"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1"]
+[Termination "checkmate"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... e6 2. c4 c5 3. b3 Nf6 4. e3 d5 5. cxd5 exd5 6. Bb2 a6 7. Ne5 Bd6 8. h4 Qe7 9. f4 d4 10. exd4 Nc6 11. dxc5 Nxe5 12. fxe5 Bxe5 13. Bxe5 Qxe5+ 14. Qe2 Ne4 15. Qe3 Qxa1 16. Qxe4+ Be6 17. c6 O-O 18. Bd3 g6 19. cxb7 Rad8 20. O-O Bf5 21. Rxf5 gxf5 22. Qe3 Rfe8 23. Qg5+ Qg7 24. Bxf5 Qxg5 25. hxg5 Rb8 26. Kf2 Rxb7 27. Nc3 Kh8 28. Ne4 Rbe7 29. Ke3 Rc7 30. Kf4 Rd8 31. Bg4 Rc2 32. a4 Rc1 33. Be2 a5 34. Bc4 Rd1 35. Kf5 Re1 36. d3 Rf1+ 37. Ke5 Kg7 38. Nd6 Rf2 39. d4 Rxg2 40. Ne4 Rg4 41. Kf5 Rxd4 42. Kxg4 Rxe4+ 43. Kf5 Re1 44. Bd3 Rc1 45. Be4 Rc5+ 46. Kf4 Rc8 47. Bf3 f6 48. Be2 Rd8 49. Bc4 fxg5+ 50. Kxg5 Rd2 51. Kf5 Rg2 52. Bd5 Rb2 53. Be6 Rd2 54. Bc4 h6 55. Kf4 Rg2 56. Bd5 Rg6 57. Bf3 Rg5 58. Bg4 Kg6 59. Bh3 Kf6 60. Kf3 Ke5 61. Bc8 Rg6 62. Ke3 Rg3+ 63. Kf2 Rg6 64. Ke3 Rg3+ 65. Kf2 Rg5 66. Kf3 h5 67. Ke2 Rg2+ 68. Kd3 Rg8 69. Ba6 h4 70. Kc3 Rg7 71. Bb5 h3 72. b4 Rc7+ 73. Kd2 h2 74. Ke2 h1=Q 75. Bd3 Kd4 76. Bc4 Qg2+ 77. Kd1 Kxc4 78. Ke1 Rh7 79. bxa5 Rh6 80. a6 Rh1# 0-1
+
+[Event "Shamata Arena Match (Shamata 0.15.0 vs Stockfish 19 (Elo 3000))"]
+[Site "Shamata Local Arena"]
+[Date "2026.12.12"]
+[Round "8"]
+[White "Stockfish 19 (Elo 3000)"]
+[Black "Shamata 0.15.0"]
+[Result "1/2-1/2"]
+[TimeControl "1.50+0.05"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1"]
+[Termination "insufficient-material"]
+[Annotator "Shamata Arena (Threads=4, Book=true, Hash=64MB)"]
+
+1... Nf6 2. g3 d5 3. d4 c6 4. Bg2 Bf5 5. Nh4 Be6 6. O-O g6 7. a4 Bg7 8. Nd2 Nbd7 9. b3 g5 10. Nhf3 g4 11. Ng5 Bf5 12. b4 a5 13. e4 Nxe4 14. Ngxe4 dxe4 15. bxa5 Bxd4 16. Rb1 Nc5 17. Ba3 Rxa5 18. Bxc5 Rxc5 19. Bxe4 Qd7 20. Qc1 b5 21. Bxf5 Rxf5 22. Nb3 Bg7 23. axb5 cxb5 24. Qe3 O-O 25. Qe2 Re5 26. Rbd1 Rxe2 27. Rxd7 b4 28. Rfd1 Rxc2 29. Rxe7 Rc3 30. Rb1 Rb8 31. Re4 h5 32. Rf4 Rb5 33. h3 f5 34. Kh1 Kf7 35. hxg4 hxg4 36. Kg1 Kg6 37. Nd4 Bxd4 38. Rxd4 b3 39. Rd6+ Kf7 40. Kg2 b2 41. Rd7+ Kg6 42. Rd6+ Kg5 43. Rd2 Rcb3 44. Rdd1 Ra5 45. Kh2 Kf6 46. Rd2 Ra2 47. Rc2 Ke5 48. Kg2 f4 49. gxf4+ Kxf4 50. Re2 Kf5 51. Rc2 Ke5 52. Re1+ Kf4 53. Rb1 Rb5 54. Rc4+ Ke5 55. Rc2 Ke4 56. Rd1 Kf4 57. Rb1 Rb8 58. Rd2 Rb4 59. Re2 Rb6 60. Rc2 Ke4 61. Rd1 g3 62. Rcd2 gxf2 63. Re2+ Kf4 64. Rb1 Rb3 65. Kxf2 Kg4 66. Kg2 Kf5 67. Rd2 Kf4 68. Kf2 Rb5 69. Ke2 Ke4 70. Kf2 Rb6 71. Re1+ Kf4 72. Rd4+ Kf5 73. Rd5+ Kf6 74. Rb1 Ra1 75. Rdd1 Ra3 76. Rd2 Rab3 77. Ke1 Kf5 78. Kd1 Kg5 79. Kc2 Kg4 80. Rd4+ Kf5 81. Rd2 Ke4 82. Re1+ Kf3 83. Kb1 R3b4 84. Re8 R6b5 85. Re1 Kg3 86. Ree2 Kf3 87. Rf2+ Kg4 88. Rxb2 Rxb2+ 89. Rxb2 Ra5 90. Kc2 Ra1 91. Rb4+ Kf3 92. Rb1 Ra2+ 93. Kc3 Re2 94. Rb2 Re1 95. Rh2 Ra1 96. Rh3+ Ke2 97. Rh8 Rb1 98. Rh2+ Ke3 99. Rh8 Ra1 100. Rh3+ Ke2 101. Kc4 Rb1 102. Kd4 Ra1 103. Rh2+ Kf3 104. Kd5 Rb1 105. Rh3+ Ke2 106. Kc4 Ra1 107. Rh5 Rb1 108. Rh8 Ra1 109. Kd5 Rb1 110. Rh2+ Kd1 111. Kd4 Rb3 112. Kc5 Rb1 113. Kd4 Rb3 114. Kd5 Rb1 115. Ke5 Rc1 116. Ke4 Rb1 117. Rh1+ Kc2 118. Rh6 Ra1 119. Rh2+ Kb1 120. Rd2 Ra2 121. Ke3 Ra1 122. Rd1+ Ka2 123. Rxa1+ Kxa1 1/2-1/2
+
