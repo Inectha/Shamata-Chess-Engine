@@ -96,7 +96,7 @@ pub fn compute_objective_wdl(cp: i32) -> (u16, u16, u16) {
         return (0, 0, 1000);
     }
     let a = 115.0; // centipawn offset for 50% win threshold at GM level
-    let b = 68.0; // logistic spread
+    let b = 60.0; // logistic spread calibrated for GM WDL probabilities
     let x = cp as f64;
     let w = 1000.0 / (1.0 + ((a - x) / b).exp());
     let l = 1000.0 / (1.0 + ((a + x) / b).exp());
@@ -193,13 +193,18 @@ pub fn decide_human_move(
     };
 
     let tp = config.time_pressure as i32;
-    let risk_factor_pct = match config.style.as_str() {
+    let sharp_sparring = !config.limit_strength
+        && config.style != "Defense"
+        && matches!(config.sparring_focus.as_str(), "TestTactics" | "TestDefense");
+    let risk_factor_pct = (match config.style.as_str() {
         "Defense" => 150,
         "Practical" => 125,
         "Attack" => 65,
         _ => 100,
     } + (tp * 80) / 100
-        + ((2700 - effective_elo).max(0) / 20);
+        + ((2700 - effective_elo).max(0) / 20)
+        - if sharp_sparring { 20 } else { 0 })
+    .max(50);
 
     let computer_jump_factor_pct = match config.style.as_str() {
         "Practical" => 115,
@@ -271,11 +276,15 @@ pub fn decide_human_move(
             } else {
                 0
             };
-        let tension_penalty = match config.style.as_str() {
-            "Practical" => (tension_cp / 8).min(30),
-            "Defense" => (tension_cp / 6).min(35),
-            "Attack" => 0,
-            _ => (tension_cp / 14).min(18),
+        let tension_penalty = if sharp_sparring {
+            0
+        } else {
+            match config.style.as_str() {
+                "Practical" => (tension_cp / 8).min(30),
+                "Defense" => (tension_cp / 6).min(35),
+                "Attack" => 0,
+                _ => (tension_cp / 14).min(18),
+            }
         };
         let computer_bonus_penalty = if is_computer_move {
             match config.style.as_str() {
@@ -807,6 +816,45 @@ mod tests {
     }
 
     #[test]
+    fn objective_and_human_wdl_symmetry_and_calibration() {
+        for &cp in &[0, 50, 75, 100, 150, 200, 300, 600, MATE_THRESHOLD + 5] {
+            let pos = compute_objective_wdl(cp);
+            let neg = compute_objective_wdl(-cp);
+            assert_eq!(pos.0 + pos.1 + pos.2, 1000, "objective sum != 1000 at {cp}");
+            assert_eq!(neg.0 + neg.1 + neg.2, 1000, "objective sum != 1000 at -{cp}");
+            assert_eq!(pos.0, neg.2, "win/loss asymmetry at {cp}");
+            assert_eq!(pos.1, neg.1, "draw asymmetry at {cp}");
+            assert_eq!(pos.2, neg.0, "loss/win asymmetry at {cp}");
+
+            let h_pos = compute_human_wdl(cp, 45, 2100, 30);
+            let h_neg = compute_human_wdl(-cp, 45, 2100, 30);
+            assert_eq!(h_pos.0 + h_pos.1 + h_pos.2, 1000);
+            assert_eq!(h_pos.0, h_neg.2);
+            assert_eq!(h_pos.1, h_neg.1);
+            assert_eq!(h_pos.2, h_neg.0);
+        }
+
+        let w0 = compute_objective_wdl(0);
+        assert_eq!(w0.0, w0.2);
+        assert!((700..=800).contains(&w0.1), "0 cp draw out of range: {w0:?}");
+
+        let w75 = compute_objective_wdl(75);
+        assert!((300..=400).contains(&w75.0), "75 cp win out of range: {w75:?}");
+        assert!((550..=660).contains(&w75.1), "75 cp draw out of range: {w75:?}");
+
+        let w150 = compute_objective_wdl(150);
+        assert!((580..=700).contains(&w150.0), "150 cp win out of range: {w150:?}");
+        assert!((280..=400).contains(&w150.1), "150 cp draw out of range: {w150:?}");
+
+        let w300 = compute_objective_wdl(300);
+        assert!(w300.0 >= 920, "300 cp win too low: {w300:?}");
+        assert!(w300.2 <= 10, "300 cp loss too high: {w300:?}");
+
+        assert_eq!(compute_objective_wdl(MATE_THRESHOLD + 1), (1000, 0, 0));
+        assert_eq!(compute_objective_wdl(-MATE_THRESHOLD - 1), (0, 0, 1000));
+    }
+
+    #[test]
     fn commentator_mode_produces_candidates_and_sharpness() {
         let mut board = Board::from_fen(
             "r1bqk2r/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 b kq - 2 7",
@@ -888,5 +936,68 @@ mod tests {
         let decision = decide_human_move(&mut board, &res, &cfg, &weights, false);
         assert_ne!(decision.chosen_move, Move::NONE);
         assert!(decision.candidates.len() >= 3);
+    }
+
+    #[test]
+    fn styles_and_sparring_focus_steer_without_blunders() {
+        let mut board = Board::from_fen(
+            "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6",
+        )
+        .unwrap();
+        let tt = TranspositionTable::new(8);
+        let stop = Arc::new(AtomicBool::new(false));
+        let nodes = Arc::new(AtomicU64::new(0));
+
+        // Base search with MultiPV=5 so HumanMode / SparringFocus evaluates 5 candidates
+        let base_limits = SearchLimits {
+            max_depth: 5,
+            multi_pv: 5,
+            emit_info: false,
+            ..Default::default()
+        };
+        let mut searcher = Searcher::new(&tt, StyleWeights::default(), base_limits, stop, nodes, 0);
+        let res = searcher.search(&mut board, None);
+        assert!(res.pv_lines.len() >= 4);
+        let top_obj = res.pv_lines[0].score;
+
+        for style in ["Balanced", "Attack", "Defense", "Practical"] {
+            for focus in ["Normal", "TestDefense", "TestEndgame", "TestTactics"] {
+                let cfg = HumanConfig {
+                    human_mode: true,
+                    style: style.to_string(),
+                    sparring_focus: focus.to_string(),
+                    show_wdl: true,
+                    emit_commentary: false,
+                    ..Default::default()
+                };
+                let adj = cfg.adjust_limits(SearchLimits {
+                    max_depth: 20,
+                    multi_pv: 2,
+                    show_wdl: cfg.show_wdl,
+                    ..Default::default()
+                });
+                assert_eq!(adj.max_depth, 20, "depth must remain uncapped for d18-d24 sparring");
+                assert!(adj.multi_pv >= 5);
+                assert!(adj.show_wdl);
+
+                let weights = StyleWeights::for_style(&cfg.style);
+                let mut eval_board = board.clone();
+                let dec = decide_human_move(&mut eval_board, &res, &cfg, &weights, false);
+                let chosen_obj = dec
+                    .candidates
+                    .iter()
+                    .find(|c| c.mv == dec.chosen_move)
+                    .map(|c| c.objective_cp)
+                    .unwrap_or(top_obj);
+                assert!(
+                    top_obj - chosen_obj <= 90,
+                    "style={style} focus={focus} picked excessive drop: {} vs {}",
+                    chosen_obj,
+                    top_obj
+                );
+                assert_eq!(dec.obj_wdl.0 + dec.obj_wdl.1 + dec.obj_wdl.2, 1000);
+                assert_eq!(dec.human_wdl.0 + dec.human_wdl.1 + dec.human_wdl.2, 1000);
+            }
+        }
     }
 }

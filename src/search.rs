@@ -812,6 +812,7 @@ impl<'a> Searcher<'a> {
             }
 
             if !iter_lines.is_empty() {
+                iter_lines.sort_by(|a, b| b.score.cmp(&a.score));
                 let score_drop = if completed_depth >= 4 {
                     prev_score - iter_lines[0].score
                 } else {
@@ -1091,8 +1092,8 @@ impl<'a> Searcher<'a> {
             }
         }
 
-        // Internal Iterative Reductions (IIR)
-        if depth >= 4 && tt_move == Move::NONE && excluded_here == Move::NONE && !in_check {
+        // Internal Iterative Reductions (IIR): never reduce at root (MultiPV > 1 skips root TT)
+        if !is_root && depth >= 4 && tt_move == Move::NONE && excluded_here == Move::NONE && !in_check {
             depth -= 1;
         }
 
@@ -1428,6 +1429,9 @@ impl<'a> Searcher<'a> {
                         r -= 1;
                     }
                     r -= quiet_hist_total / 6000;
+                    if is_root && self.limits.multi_pv > 1 {
+                        r = (r - 1).min(1);
+                    }
 
                     let r = r.clamp(0, (new_depth as i32) - 1) as u8;
                     if r > 0 {
@@ -2204,5 +2208,42 @@ mod tests {
         };
         let res = run_parallel_search(&board, tt, 2, StyleWeights::default(), limits, stop, None);
         assert_eq!(res.best_move.to_uci(), "g3g6");
+    }
+
+    #[test]
+    fn multipv_reports_equal_depth_and_ordered_lines() {
+        let board = Board::from_fen(
+            "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6",
+        )
+        .unwrap();
+        let tt = Arc::new(TranspositionTable::new(8));
+        let stop = Arc::new(AtomicBool::new(false));
+        let limits = SearchLimits {
+            max_depth: 6,
+            multi_pv: 3,
+            emit_info: false,
+            ..Default::default()
+        };
+        let res = run_parallel_search(&board, tt, 1, StyleWeights::default(), limits, stop, None);
+        assert_eq!(res.depth, 6);
+        assert_eq!(res.pv_lines.len(), 3);
+        let mut seen = Vec::new();
+        for (idx, line) in res.pv_lines.iter().enumerate() {
+            assert_eq!(line.depth, res.depth, "line {idx} depth mismatch");
+            assert!(!line.pv.is_empty());
+            assert_eq!(line.pv[0], line.mv);
+            assert!(!seen.contains(&line.mv), "duplicate MultiPV root move");
+            seen.push(line.mv);
+            if idx > 0 {
+                assert!(
+                    res.pv_lines[idx - 1].score >= line.score,
+                    "MultiPV lines out of score order: {} < {}",
+                    res.pv_lines[idx - 1].score,
+                    line.score
+                );
+            }
+        }
+        assert_eq!(res.best_move, res.pv_lines[0].mv);
+        assert_eq!(res.score, res.pv_lines[0].score);
     }
 }

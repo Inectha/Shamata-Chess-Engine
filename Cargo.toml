@@ -1,6 +1,6 @@
 [package]
 name = "shamata"
-version = "0.16.0"
+version = "0.17.0"
 edition = "2021"
 description = "Original UCI chess engine combining CCRL-grade search with human-like practicality and personality."
 

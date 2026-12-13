@@ -12,7 +12,7 @@ use std::time::Instant;
 use crate::board::Board;
 use crate::book::probe_book_move;
 use crate::eval::StyleWeights;
-use crate::human::{decide_human_move, HumanConfig};
+use crate::human::{compute_objective_wdl, decide_human_move, HumanConfig};
 use crate::movegen::perft;
 use crate::search::{run_parallel_search, SearchLimits, SearchPool, MAX_DEPTH};
 use crate::syzygy::SyzygyTablebase;
@@ -101,7 +101,7 @@ pub fn run_uci_loop() {
 
         match first {
             "uci" => {
-                println!("id name Shamata 0.16.0");
+                println!("id name Shamata 0.17.0");
                 println!("id author Shamata Project");
                 println!("option name Hash type spin default 64 min 1 max 2048");
                 println!("option name Threads type spin default 1 min 1 max 64");
@@ -196,11 +196,25 @@ pub fn run_uci_loop() {
                 }
 
                 // Probe Syzygy DTZ tables at the root for instant mathematically optimal endgame moves
-                if !is_infinite && !is_ponder && !options.human.human_mode {
+                if !is_infinite
+                    && !is_ponder
+                    && !options.human.human_mode
+                    && !options.human.limit_strength
+                {
                     if let Some(ref tablebase) = tb {
                         if let Some((tb_mv, tb_score)) = tablebase.probe_root_move(&mut board) {
+                            let wdl_str = if options.human.show_wdl {
+                                let (w, d, l) = if tb_score == 0 {
+                                    (0, 1000, 0)
+                                } else {
+                                    compute_objective_wdl(tb_score)
+                                };
+                                format!(" wdl {w} {d} {l}")
+                            } else {
+                                String::new()
+                            };
                             println!(
-                                "info depth 1 score cp {tb_score} nodes 1 time 1 pv {}",
+                                "info depth 1 score cp {tb_score}{wdl_str} nodes 1 time 1 pv {}",
                                 tb_mv.to_uci()
                             );
                             println!("info string Shamata Syzygy TB exact move: {}", tb_mv.to_uci());
@@ -452,7 +466,7 @@ fn parse_setoption(cmd: &str, options: &mut EngineOptions) {
                 options.syzygy_path = value.to_string();
             }
         }
-        "UCI_ShowWDL" => options.human.show_wdl = value == "true",
+        "UCI_ShowWDL" => options.human.show_wdl = value.eq_ignore_ascii_case("true"),
         "UCI_LimitStrength" => options.human.limit_strength = value == "true",
         "UCI_Elo" => {
             if let Ok(elo) = value.parse::<u16>() {
@@ -551,4 +565,59 @@ pub fn run_bench(depth: u8, threads: usize) {
     println!(
         "Bench depth {depth} ({threads} thread(s)): {total_nodes} nodes in {elapsed_ms} ms ({nps} nps)"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uci_options_combine_multipv_human_mode_and_wdl_sparring_focus() {
+        let mut options = EngineOptions::default();
+        parse_setoption("setoption name MultiPV value 3", &mut options);
+        parse_setoption("setoption name HumanMode value true", &mut options);
+        parse_setoption("setoption name UCI_ShowWDL value true", &mut options);
+        parse_setoption("setoption name SparringFocus value TestTactics", &mut options);
+        parse_setoption("setoption name Style value Attack", &mut options);
+
+        assert_eq!(options.multi_pv, 3);
+        assert!(options.human.human_mode);
+        assert!(options.human.show_wdl);
+        assert_eq!(options.human.sparring_focus, "TestTactics");
+        assert_eq!(options.human.style, "Attack");
+        assert!(options.human.is_active());
+
+        let raw = SearchLimits {
+            max_depth: 20,
+            multi_pv: options.multi_pv,
+            show_wdl: options.human.show_wdl,
+            ..Default::default()
+        };
+        let adjusted = options.human.adjust_limits(raw);
+        assert_eq!(adjusted.multi_pv, 5);
+        assert!(adjusted.show_wdl);
+        assert_eq!(adjusted.max_depth, 20);
+    }
+
+    #[test]
+    fn uci_sparring_focus_activates_human_layer_with_wdl() {
+        let mut options = EngineOptions::default();
+        parse_setoption("setoption name UCI_ShowWDL value True", &mut options);
+        parse_setoption("setoption name SparringFocus value TestDefense", &mut options);
+
+        assert!(options.human.show_wdl);
+        assert!(options.human.is_active());
+
+        let board = Board::startpos();
+        let tokens = "depth 4".split_whitespace();
+        let (raw, is_inf, is_ponder, _) = parse_go(&board, &options, tokens);
+        assert!(!is_inf);
+        assert!(!is_ponder);
+
+        let mut limits = options.human.adjust_limits(raw);
+        limits.show_wdl = options.human.show_wdl;
+        assert!(limits.show_wdl);
+        assert!(limits.multi_pv >= 5);
+        assert_eq!(limits.max_depth, 4);
+    }
 }

@@ -1,4 +1,4 @@
-# Shamata Chess Engine (v0.15.0)
+# Shamata Chess Engine (v0.17.0)
 
 **100% Original Classical UCI Chess Engine in Rust — Human Risk Analysis & Live Broadcast Commentary.**
 
@@ -10,14 +10,14 @@ Shamata is built completely from scratch in Rust with **zero neural networks** a
 
 ## Quick Start (Out-of-the-Box Windows Release)
 
-1. Download **`Shamata-0.15.0-Windows-x64.zip`** from the [Releases](../../releases) page and extract it anywhere.
-2. Open your chess GUI (**Shredder**, **Aquarium**, **Arena**, **Lucas Chess**, **ChessBase**, **En Croissant**, or **Shamata GUI**) and install **`shamata-0.15.0.exe`** (or `shamata.exe`) as a UCI engine.
+1. Download **`Shamata-0.17.0-Windows-x64.zip`** (or **`shamata-0.17.0.exe`**) from the [Releases](../../releases) page or `release/` folder.
+2. Open your chess GUI (**Shredder**, **Aquarium**, **Arena**, **Lucas Chess**, **ChessBase**, **En Croissant**, or **Shamata GUI**) and install **`shamata-0.17.0.exe`** (or `shamata.exe`) as a UCI engine.
 3. The included Polyglot opening book **`books/gm2001.bin`** is detected automatically when `OwnBook = true`.
 4. *(Optional)* Point `SyzygyPath` to your 3/4/5-piece Syzygy `.rtbw`/`.rtbz` folder for 100% exact endgame play.
 
 ---
 
-## Verified Strength & Benchmarks (`v0.15.0`)
+## Verified Strength & Benchmarks (`v0.17.0`)
 
 | Version | Key Improvements | Self-Play Elo Gain | vs. Stockfish Calibration (4 cores + book + 5pc Syzygy) |
 | :--- | :--- | :--- | :--- |
@@ -27,8 +27,10 @@ Shamata is built completely from scratch in Rust with **zero neural networks** a
 | `0.13.0` | 4-ply ContHist, Pawn-Threat Ordering, 259k-GM PSQTs | `+43.7 Elo` vs `0.12.0` | `18.8%` (`+0 =3 -5`) vs Stockfish `3000` |
 | `0.14.0` | Incremental PSQT/Phase, O(1) Lazy Eval, Non-Linear Mobility | `+88.7 Elo` vs `0.13.0` | **`31.2%` (`+1 =3 -4`)** vs SF `2900` & **`+1 =1 -6`** vs SF `3000` |
 | **`0.15.0`** | 2-stage TT-First `MovePicker`, Connected Passers, 7th-Rank Ext, Full Ponder & Studio Commentary | **`+88.7 Elo` vs `0.14.0`** | `18.8%` (`+0 =3 -5`, 3 long endgame draws) vs SF `3000` |
+| `0.16.0` | Eval & search refinements (`release/shamata-0.16.0.exe` baseline) | — | Classical second-opinion baseline |
+| **`0.17.0`** | Calibrated GM WDL curve, equal-depth & sorted MultiPV, king-zone tactical width, `SparringFocus` / `Style` d18–d24 tuning | — | Second opinion & d18–d24 sparring alongside Stockfish |
 
-- **All 20/20 unit tests passing** (perft, incremental Zobrist & PSQT, staged movegen, WAC tactics, human risk/practicality).
+- **All 25/25 unit tests passing** (perft, incremental Zobrist & PSQT, staged movegen, WAC tactics, WDL symmetry & calibration, MultiPV depth/ordering, human risk/sparring & UCI combinations).
 - **Game archive (full SAN PGN):** [tools/all_matches.pgn](tools/all_matches.pgn)
 
 ---
@@ -61,7 +63,7 @@ Shamata is built completely from scratch in Rust with **zero neural networks** a
 Requires Rust (`stable` toolchain, e.g. `rustc 1.75+` / `1.100+`):
 
 ```bash
-# Run all 20 unit tests (including perft & tactical checks)
+# Run all 25 unit tests (including perft, WDL, MultiPV, sparring & tactical checks)
 cargo test --release
 
 # Build optimized release binary (target/release/shamata.exe)
