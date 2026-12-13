@@ -101,7 +101,7 @@ pub fn run_uci_loop() {
 
         match first {
             "uci" => {
-                println!("id name Shamata 0.15.0");
+                println!("id name Shamata 0.16.0");
                 println!("id author Shamata Project");
                 println!("option name Hash type spin default 64 min 1 max 2048");
                 println!("option name Threads type spin default 1 min 1 max 64");
@@ -212,7 +212,10 @@ pub fn run_uci_loop() {
                 }
 
                 let mut human_cfg = options.human.clone();
-                if human_cfg.time_pressure == 0 && auto_tp > 0 {
+                if (human_cfg.human_mode || human_cfg.limit_strength)
+                    && human_cfg.time_pressure == 0
+                    && auto_tp > 0
+                {
                     human_cfg.time_pressure = auto_tp;
                 }
                 let mut limits = human_cfg.adjust_limits(raw_limits);

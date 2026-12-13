@@ -18,7 +18,7 @@ use crate::bitboard::{
     bit, pop_lsb, KING_ATTACKS, KNIGHT_ATTACKS, NOT_FILE_A, NOT_FILE_H, PAWN_ATTACKS,
 };
 use crate::board::Board;
-use crate::eval::{evaluate_fast, evaluate_lazy, StyleWeights};
+use crate::eval::{evaluate_fast_with_table, evaluate_lazy_with_table, PawnTable, StyleWeights};
 use crate::human::{compute_objective_wdl, decide_human_move, HumanConfig};
 use crate::movegen::{
     generate_legal_moves, generate_pseudo_legal, generate_tactical, is_pseudo_legal, MoveList,
@@ -103,6 +103,7 @@ pub struct SearchMemory {
     pub cont_hist: Box<[[[[i16; 64]; 6]; 64]; 12]>,
     pub pawn_corr_hist: [[i32; 2]; CORR_SIZE],
     pub non_pawn_corr_hist: [[i32; 2]; CORR_SIZE],
+    pub pawn_tt: PawnTable,
 }
 
 impl SearchMemory {
@@ -114,6 +115,7 @@ impl SearchMemory {
             cont_hist: Box::new([[[[0i16; 64]; 6]; 64]; 12]),
             pawn_corr_hist: [[0i32; 2]; CORR_SIZE],
             non_pawn_corr_hist: [[0i32; 2]; CORR_SIZE],
+            pawn_tt: PawnTable::new(),
         }
     }
 
@@ -142,6 +144,7 @@ impl SearchMemory {
         }
         self.pawn_corr_hist = [[0i32; 2]; CORR_SIZE];
         self.non_pawn_corr_hist = [[0i32; 2]; CORR_SIZE];
+        self.pawn_tt.clear();
     }
 }
 
@@ -1014,7 +1017,11 @@ impl<'a> Searcher<'a> {
         cut_node: bool,
     ) -> i32 {
         if ply >= MAX_PLY - 1 {
-            return evaluate_fast(board, &self.weights);
+            return evaluate_fast_with_table(
+                board,
+                &self.weights,
+                &mut self.mem.as_mut().pawn_tt,
+            );
         }
 
         self.pv_length[ply] = 0;
@@ -1104,9 +1111,20 @@ impl<'a> Searcher<'a> {
         let (raw_eval, is_lazy_eval) = if in_check {
             (-INF, false)
         } else if !is_pv {
-            evaluate_lazy(board, alpha - corr, beta - corr, &self.weights, 420, 420)
+            evaluate_lazy_with_table(
+                board,
+                alpha - corr,
+                beta - corr,
+                &self.weights,
+                420,
+                420,
+                &mut self.mem.as_mut().pawn_tt,
+            )
         } else {
-            (evaluate_fast(board, &self.weights), false)
+            (
+                evaluate_fast_with_table(board, &self.weights, &mut self.mem.as_mut().pawn_tt),
+                false,
+            )
         };
         let mut static_eval = if in_check {
             -INF
@@ -1257,7 +1275,7 @@ impl<'a> Searcher<'a> {
         let opp_king_ring = KING_ATTACKS[board.king_square(board.side.opposite()) as usize];
 
         let mut picker = MovePicker::new(tt_move, countermove);
-        while let Some((mv, best_sc)) = picker.next(self, board, ply) {
+        while let Some((mv, best_sc, cached_qh)) = picker.next(self, board, ply) {
             if mv == excluded_here || (is_root && self.excluded_root.contains(&mv)) {
                 continue;
             }
@@ -1266,7 +1284,11 @@ impl<'a> Searcher<'a> {
             let moved_piece = board.mailbox[mv.from_sq() as usize].map_or(Piece::Pawn, |(_, p)| p);
             let moved_p_idx = moved_piece.index();
             let quiet_hist_total = if is_quiet {
-                self.quiet_history_score(side_idx_now, ply, mv, moved_p_idx)
+                if cached_qh != i32::MIN {
+                    cached_qh
+                } else {
+                    self.quiet_history_score(side_idx_now, ply, mv, moved_p_idx)
+                }
             } else {
                 0
             };
@@ -1578,8 +1600,15 @@ impl<'a> Searcher<'a> {
             let corr = (mem.pawn_corr_hist[pawn_idx][side_idx]
                 + mem.non_pawn_corr_hist[np_idx][side_idx])
                 / CORR_GRAIN;
-            let (raw_eval, _) =
-                evaluate_lazy(board, alpha - corr, beta - corr, &self.weights, 300, 520);
+            let (raw_eval, _) = evaluate_lazy_with_table(
+                board,
+                alpha - corr,
+                beta - corr,
+                &self.weights,
+                300,
+                520,
+                &mut self.mem.as_mut().pawn_tt,
+            );
             stand_pat = (raw_eval + corr).clamp(-MATE_THRESHOLD + 1, MATE_THRESHOLD - 1);
             best_score = stand_pat;
             if ply >= MAX_PLY - 1 {
@@ -1592,7 +1621,11 @@ impl<'a> Searcher<'a> {
                 alpha = stand_pat;
             }
         } else if ply >= MAX_PLY - 1 {
-            return evaluate_fast(board, &self.weights);
+            return evaluate_fast_with_table(
+                board,
+                &self.weights,
+                &mut self.mem.as_mut().pawn_tt,
+            );
         }
 
         let mut check_masks = [0u64; 6];
@@ -1712,6 +1745,38 @@ impl<'a> Searcher<'a> {
     }
 
     #[inline(always)]
+    fn quiet_hist_ctx(&self, side_idx: usize, ply: usize) -> QuietHistCtx<'_> {
+        let mem = self.mem.as_ref();
+        let c1 = if ply >= 1 && self.piece_stack[ply - 1] < 12 {
+            let p1 = self.piece_stack[ply - 1] as usize;
+            let t1 = self.move_stack[ply - 1].to_sq() as usize;
+            Some(&mem.cont_hist[p1][t1])
+        } else {
+            None
+        };
+        let c2 = if ply >= 2 && self.piece_stack[ply - 2] < 12 {
+            let p2 = self.piece_stack[ply - 2] as usize;
+            let t2 = self.move_stack[ply - 2].to_sq() as usize;
+            Some(&mem.cont_hist[p2][t2])
+        } else {
+            None
+        };
+        let c4 = if ply >= 4 && self.piece_stack[ply - 4] < 12 {
+            let p4 = self.piece_stack[ply - 4] as usize;
+            let t4 = self.move_stack[ply - 4].to_sq() as usize;
+            Some(&mem.cont_hist[p4][t4])
+        } else {
+            None
+        };
+        QuietHistCtx {
+            butterfly: &mem.history[side_idx],
+            c1,
+            c2,
+            c4,
+        }
+    }
+
+    #[inline(always)]
     fn quiet_history_score(
         &self,
         side_idx: usize,
@@ -1719,25 +1784,7 @@ impl<'a> Searcher<'a> {
         mv: Move,
         moved_p_idx: usize,
     ) -> i32 {
-        let mem = self.mem.as_ref();
-        let to = mv.to_sq() as usize;
-        let mut h = mem.history[side_idx][mv.from_sq() as usize][to] as i32;
-        if ply >= 1 && self.piece_stack[ply - 1] < 12 {
-            let p1 = self.piece_stack[ply - 1] as usize;
-            let t1 = self.move_stack[ply - 1].to_sq() as usize;
-            h += mem.cont_hist[p1][t1][moved_p_idx][to] as i32;
-        }
-        if ply >= 2 && self.piece_stack[ply - 2] < 12 {
-            let p2 = self.piece_stack[ply - 2] as usize;
-            let t2 = self.move_stack[ply - 2].to_sq() as usize;
-            h += (mem.cont_hist[p2][t2][moved_p_idx][to] as i32) / 2;
-        }
-        if ply >= 4 && self.piece_stack[ply - 4] < 12 {
-            let p4 = self.piece_stack[ply - 4] as usize;
-            let t4 = self.move_stack[ply - 4].to_sq() as usize;
-            h += (mem.cont_hist[p4][t4][moved_p_idx][to] as i32) / 3;
-        }
-        h
+        self.quiet_hist_ctx(side_idx, ply).score(mv, moved_p_idx)
     }
 
     #[inline(always)]
@@ -1794,9 +1841,10 @@ impl<'a> Searcher<'a> {
         countermove: Move,
         opp_pawn_att: u64,
         ply: usize,
-    ) -> i32 {
+        qh_ctx: &QuietHistCtx<'_>,
+    ) -> (i32, i32) {
         if mv == tt_move {
-            return 2_000_000;
+            return (2_000_000, i32::MIN);
         }
         let side_idx = board.side.index();
         let moved_p = board.mailbox[mv.from_sq() as usize].map_or(Piece::Pawn, |(_, p)| p);
@@ -1812,25 +1860,26 @@ impl<'a> Searcher<'a> {
             let ch = self.mem.as_ref().cap_hist[side_idx * 6 + moved_p.index()]
                 [mv.to_sq() as usize][vic_idx] as i32;
             if victim >= attacker || see_ge(board, mv, 0) {
-                return 1_000_000 + mvv + ch / 8;
+                return (1_000_000 + mvv + ch / 8, i32::MIN);
             } else {
-                return -100_000 + mvv + ch / 8;
+                return (-100_000 + mvv + ch / 8, i32::MIN);
             }
         }
         if mv.is_promotion() {
             let p = mv.promo_piece().map_or(0, |p| PIECE_VALUES[p.index()]);
-            return 900_000 + p;
+            return (900_000 + p, i32::MIN);
         }
         if mv == self.killers[ply][0] {
-            return 800_000;
+            return (800_000, i32::MIN);
         }
         if mv == self.killers[ply][1] {
-            return 750_000;
+            return (750_000, i32::MIN);
         }
         if mv == countermove {
-            return 700_000;
+            return (700_000, i32::MIN);
         }
-        let mut h = self.quiet_history_score(side_idx, ply, mv, moved_p.index());
+        let qh = qh_ctx.score(mv, moved_p.index());
+        let mut h = qh;
         // Pawn-threat-aware quiet move ordering: rescue attacked pieces, avoid walking into pawns
         if moved_p != Piece::Pawn && moved_p != Piece::King {
             let from_att = (bit(mv.from_sq()) & opp_pawn_att) != 0;
@@ -1841,7 +1890,7 @@ impl<'a> Searcher<'a> {
                 h -= 10_000;
             }
         }
-        h
+        (h, qh)
     }
 
     #[inline(always)]
@@ -1861,6 +1910,31 @@ enum PickStage {
     Done,
 }
 
+struct QuietHistCtx<'a> {
+    butterfly: &'a [[i16; 64]; 64],
+    c1: Option<&'a [[i16; 64]; 6]>,
+    c2: Option<&'a [[i16; 64]; 6]>,
+    c4: Option<&'a [[i16; 64]; 6]>,
+}
+
+impl<'a> QuietHistCtx<'a> {
+    #[inline(always)]
+    fn score(&self, mv: Move, moved_p_idx: usize) -> i32 {
+        let to = mv.to_sq() as usize;
+        let mut h = self.butterfly[mv.from_sq() as usize][to] as i32;
+        if let Some(c) = self.c1 {
+            h += c[moved_p_idx][to] as i32;
+        }
+        if let Some(c) = self.c2 {
+            h += (c[moved_p_idx][to] as i32) / 2;
+        }
+        if let Some(c) = self.c4 {
+            h += (c[moved_p_idx][to] as i32) / 3;
+        }
+        h
+    }
+}
+
 /// Fast 2-stage MovePicker: tries validated TT move first with ZERO move generation/scoring,
 /// then falls back to single-pass `generate_pseudo_legal` (never computes sliding attacks twice).
 struct MovePicker {
@@ -1869,6 +1943,7 @@ struct MovePicker {
     countermove: Move,
     moves: MoveList,
     scores: [i32; MAX_MOVES],
+    quiet_hist: [i32; MAX_MOVES],
     cur: usize,
 }
 
@@ -1881,18 +1956,19 @@ impl MovePicker {
             countermove,
             moves: MoveList::new(),
             scores: [0; MAX_MOVES],
+            quiet_hist: [i32::MIN; MAX_MOVES],
             cur: 0,
         }
     }
 
     #[inline]
-    fn next(&mut self, searcher: &Searcher<'_>, board: &Board, ply: usize) -> Option<(Move, i32)> {
+    fn next(&mut self, searcher: &Searcher<'_>, board: &Board, ply: usize) -> Option<(Move, i32, i32)> {
         loop {
             match self.stage {
                 PickStage::TtMove => {
                     self.stage = PickStage::GenAll;
                     if self.tt_move != Move::NONE && is_pseudo_legal(board, self.tt_move) {
-                        return Some((self.tt_move, 2_000_000));
+                        return Some((self.tt_move, 2_000_000, i32::MIN));
                     }
                 }
                 PickStage::GenAll => {
@@ -1904,22 +1980,25 @@ impl MovePicker {
                     } else {
                         ((opp_pawns & NOT_FILE_A) << 7) | ((opp_pawns & NOT_FILE_H) << 9)
                     };
+                    let qh_ctx = searcher.quiet_hist_ctx(side_idx, ply);
                     let mut out_len = 0usize;
                     for i in 0..self.moves.len {
                         let mv = self.moves.moves[i];
                         if mv == self.tt_move {
                             continue;
                         }
-                        let sc = searcher.score_move(
+                        let (sc, qh) = searcher.score_move(
                             board,
                             mv,
                             Move::NONE,
                             self.countermove,
                             opp_pawn_att,
                             ply,
+                            &qh_ctx,
                         );
                         self.moves.moves[out_len] = mv;
                         self.scores[out_len] = sc;
+                        self.quiet_hist[out_len] = qh;
                         out_len += 1;
                     }
                     self.moves.len = out_len;
@@ -1939,10 +2018,12 @@ impl MovePicker {
                         if best_idx != self.cur {
                             self.moves.moves.swap(self.cur, best_idx);
                             self.scores.swap(self.cur, best_idx);
+                            self.quiet_hist.swap(self.cur, best_idx);
                         }
                         let mv = self.moves.moves[self.cur];
+                        let qh = self.quiet_hist[self.cur];
                         self.cur += 1;
-                        return Some((mv, best_sc));
+                        return Some((mv, best_sc, qh));
                     }
                     self.stage = PickStage::Done;
                 }

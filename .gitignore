@@ -1,5 +1,6 @@
 # Rust build artifacts
 /target/
+/.cargo/config.toml
 
 # Large external training data, tablebases, and calibration binaries (not for git source)
 /data/

@@ -388,6 +388,12 @@ fn eval_pawn_structure(
     (struct_mg, struct_eg, passed_bb)
 }
 
+/// Fast zero-allocation evaluation using an explicit PawnTable and direct `W::*` constants.
+#[inline]
+pub fn evaluate_fast_with_table(board: &Board, weights: &StyleWeights, ptt: &mut PawnTable) -> i32 {
+    evaluate_core(board, weights, ptt)
+}
+
 /// Fast zero-allocation evaluation using the persistent thread-local PawnTable and direct `W::*` constants.
 pub fn evaluate_fast(board: &Board, weights: &StyleWeights) -> i32 {
     THREAD_PAWN_TT.with(|cell| {
@@ -396,18 +402,15 @@ pub fn evaluate_fast(board: &Board, weights: &StyleWeights) -> i32 {
     })
 }
 
-/// Fast Lazy Evaluation using O(1) incremental Material + PSQT + Phase.
-/// Returns `(score, is_lazy)`: if the incremental score is far outside `(alpha, beta)`,
-/// skips expensive sliding mobility and king-safety bitboard loops.
 #[inline]
-pub fn evaluate_lazy(
+fn try_lazy_eval(
     board: &Board,
     alpha: i32,
     beta: i32,
     weights: &StyleWeights,
     margin_hi: i32,
     margin_lo: i32,
-) -> (i32, bool) {
+) -> Option<i32> {
     if weights.is_neutral()
         && board.phase >= 2
         && board.halfmove < 40
@@ -425,8 +428,43 @@ pub fn evaluate_lazy(
             -score_white + W::TEMPO
         };
         if quick - margin_hi >= beta || quick + margin_lo <= alpha {
-            return (quick, true);
+            return Some(quick);
         }
+    }
+    None
+}
+
+/// Fast Lazy Evaluation using O(1) incremental Material + PSQT + Phase and an explicit PawnTable.
+#[inline]
+pub fn evaluate_lazy_with_table(
+    board: &Board,
+    alpha: i32,
+    beta: i32,
+    weights: &StyleWeights,
+    margin_hi: i32,
+    margin_lo: i32,
+    ptt: &mut PawnTable,
+) -> (i32, bool) {
+    if let Some(quick) = try_lazy_eval(board, alpha, beta, weights, margin_hi, margin_lo) {
+        return (quick, true);
+    }
+    (evaluate_core(board, weights, ptt), false)
+}
+
+/// Fast Lazy Evaluation using O(1) incremental Material + PSQT + Phase.
+/// Returns `(score, is_lazy)`: if the incremental score is far outside `(alpha, beta)`,
+/// skips expensive sliding mobility and king-safety bitboard loops.
+#[inline]
+pub fn evaluate_lazy(
+    board: &Board,
+    alpha: i32,
+    beta: i32,
+    weights: &StyleWeights,
+    margin_hi: i32,
+    margin_lo: i32,
+) -> (i32, bool) {
+    if let Some(quick) = try_lazy_eval(board, alpha, beta, weights, margin_hi, margin_lo) {
+        return (quick, true);
     }
     (evaluate_fast(board, weights), false)
 }
