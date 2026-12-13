@@ -1,6 +1,6 @@
 # Shamata Chess Engine (v0.15.0)
 
-**100% Original Classical UCI Chess Engine in Rust — CCRL Tournament Strength (~2950–3000 Elo) meets Human Risk Analysis & Live Broadcast Commentary.**
+**100% Original Classical UCI Chess Engine in Rust — Human Risk Analysis & Live Broadcast Commentary.**
 
 Shamata is built completely from scratch in Rust with **zero neural networks** and **zero derivative/cloned engine code**. It shares a single fast search core across two distinct modes:
 1. **Pure Classical Tournament Mode (`HumanMode = false`):** Maximum playing strength using Plain Magic Bitboards, Principal Variation Search, Lazy SMP, 4-bucket cache-line TT, 1/2/4-ply Continuation History, Dual Correction History, Incremental PSQT + O(1) Lazy Evaluation, Polyglot Opening Book, and 3/4/5-piece Syzygy Tablebases.
