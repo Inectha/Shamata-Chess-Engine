@@ -265,8 +265,8 @@ fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
                 let Some(mv) = parse_san_move(&mut board, tok) else {
                     break;
                 };
-                // Sample every 2nd ply from ply 14..=120 on quiet, non-check positions
-                if ply >= 14
+                // Sample every 2nd ply from ply 20..=120 (move 10+) on quiet, non-check positions
+                if ply >= 20
                     && ply <= 120
                     && ply % 2 == 0
                     && !board.in_check(board.side)
@@ -276,7 +276,7 @@ fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
                 {
                     let stat = evaluate_fast(&board, &weights);
                     let qv = q_searcher.qsearch_eval(&mut board);
-                    if (qv - stat).abs() <= 45 {
+                    if qv.abs() < 1500 && (qv - stat).abs() < 30 {
                         samples.push(Sample {
                             trace: extract_linear_trace(&board),
                             outcome: res,
@@ -601,7 +601,11 @@ fn main() {
         }
     }
 
-    let prior = initial_weights_vec();
+    let mut prior = initial_weights_vec();
+    // Anchor material prior to standard centipawn scale
+    prior[IDX_MG_VAL..IDX_MG_VAL + 5].copy_from_slice(&[100.0, 320.0, 330.0, 500.0, 950.0]);
+    prior[IDX_EG_VAL..IDX_EG_VAL + 5].copy_from_slice(&[105.0, 320.0, 330.0, 520.0, 950.0]);
+    prior[IDX_SCALAR + 20] = prior[IDX_SCALAR + 20].max(10.0); // KING_SHIELD_MG
     let mut w = prior;
     let k = find_optimal_k(&val, &w);
     let init_train = dataset_mse(&train, &w, k);
@@ -614,16 +618,25 @@ fn main() {
         t0.elapsed().as_secs_f64()
     );
 
-    // Adam optimizer with gentle L2 prior regularization to prevent overfitting on rare squares
+    // Adam optimizer with frequency-aware L2 prior regularization to prevent overfitting on rare squares
+    let mut feat_freq = [0.0f64; NUM_TEXEL_PARAMS];
+    for s in &train {
+        for &(idx, coeff) in &s.trace.features {
+            if coeff != 0.0 {
+                feat_freq[idx as usize] += 1.0;
+            }
+        }
+    }
+
     let mut m = [0.0f64; NUM_TEXEL_PARAMS];
     let mut v = [0.0f64; NUM_TEXEL_PARAMS];
     let beta1 = 0.9f64;
     let beta2 = 0.999f64;
     let eps = 1e-8f64;
-    let lambda = 5.0e-8f64; // gentle pull toward prior only on rarely-seen squares
+    let base_lambda = 5.0e-6f64;
     let n_inv = 1.0 / train.len() as f64;
 
-    let mut best_val = init_val;
+    let mut best_val = f64::INFINITY;
     let mut best_w = w;
 
     for epoch in 1..=epochs {
@@ -644,8 +657,13 @@ fn main() {
         let b2_corr = 1.0 - beta2.powi(epoch as i32);
 
         for i in 0..NUM_TEXEL_PARAMS {
-            // Keep pawn MG/EG base anchored gently, regularize all terms toward prior
-            let g = grad[i] + lambda * (w[i] - prior[i]);
+            if feat_freq[i] == 0.0 {
+                w[i] = prior[i];
+                continue;
+            }
+            // Stronger prior pull on rarely-seen features/PSQT squares
+            let lambda_i = base_lambda * (1.0 + 500.0 / (feat_freq[i] + 5.0));
+            let g = grad[i] + lambda_i * (w[i] - prior[i]);
             m[i] = beta1 * m[i] + (1.0 - beta1) * g;
             v[i] = beta2 * v[i] + (1.0 - beta2) * g * g;
             let m_hat = m[i] / b1_corr;
@@ -653,9 +671,28 @@ fn main() {
             w[i] -= lr * m_hat / (v_hat.sqrt() + eps);
         }
 
-        // Keep pawn base values sensible (anchor Pawn MG=82..110, EG=90..120)
-        w[IDX_MG_VAL] = w[IDX_MG_VAL].clamp(70.0, 120.0);
-        w[IDX_EG_VAL] = w[IDX_EG_VAL].clamp(80.0, 130.0);
+        // Keep pawn base values anchored so centipawn scale stays aligned with search margins
+        w[IDX_MG_VAL] = w[IDX_MG_VAL].clamp(95.0, 105.0);
+        w[IDX_EG_VAL] = w[IDX_EG_VAL].clamp(95.0, 115.0);
+
+        // Keep passed pawn bonuses non-negative
+        for r in 0..6 {
+            w[IDX_PASS_MG + r] = w[IDX_PASS_MG + r].max(0.0);
+            w[IDX_PASS_EG + r] = w[IDX_PASS_EG + r].max(5.0);
+        }
+
+        // Preserve strategic sign semantics for scalar bonuses and penalties
+        for &idx in &[
+            0, 1, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24, 25, 26, 27, 28, 29, 30,
+            31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53,
+            54, 58, 59,
+        ] {
+            w[IDX_SCALAR + idx] = w[IDX_SCALAR + idx].max(0.0);
+        }
+        w[IDX_SCALAR + 20] = w[IDX_SCALAR + 20].max(4.0); // KING_SHIELD_MG
+        for &idx in &[2, 3, 4, 5, 6, 7, 21, 22, 41, 42, 55, 56, 57] {
+            w[IDX_SCALAR + idx] = w[IDX_SCALAR + idx].min(0.0);
+        }
 
         if epoch % 50 == 0 || epoch == epochs {
             let tr = dataset_mse(&train, &w, k);

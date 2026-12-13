@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use shamata::bitboard::{file_of, rank_of, square_to_uci};
@@ -651,7 +651,42 @@ fn erf_approx(x: f64) -> f64 {
     sign * y
 }
 
-fn print_stats(wins: u32, draws: u32, losses: u32) {
+#[derive(Copy, Clone, Debug)]
+struct SprtConfig {
+    elo0: f64,
+    elo1: f64,
+    alpha: f64,
+    beta: f64,
+}
+
+impl SprtConfig {
+    fn bounds(self) -> (f64, f64) {
+        let lower = (self.beta / (1.0 - self.alpha)).ln();
+        let upper = ((1.0 - self.beta) / self.alpha).ln();
+        (lower, upper)
+    }
+}
+
+fn elo_to_score(elo: f64) -> f64 {
+    1.0 / (1.0 + 10.0_f64.powf(-elo / 400.0))
+}
+
+fn sprt_llr(wins: u32, draws: u32, losses: u32, elo0: f64, elo1: f64) -> f64 {
+    let n = (wins + draws + losses) as f64;
+    if n < 2.0 {
+        return 0.0;
+    }
+    let w = wins as f64 / n;
+    let d = draws as f64 / n;
+    let l = losses as f64 / n;
+    let s = w + 0.5 * d;
+    let var = (w * (1.0 - s).powi(2) + d * (0.5 - s).powi(2) + l * (0.0 - s).powi(2)).max(1e-6);
+    let s0 = elo_to_score(elo0);
+    let s1 = elo_to_score(elo1);
+    n * ((s - s0).powi(2) - (s - s1).powi(2)) / (2.0 * var)
+}
+
+fn print_stats(wins: u32, draws: u32, losses: u32, sprt: Option<SprtConfig>) {
     let total = (wins + draws + losses) as f64;
     if total == 0.0 {
         return;
@@ -678,15 +713,31 @@ fn print_stats(wins: u32, draws: u32, losses: u32) {
         50.0
     };
 
-    println!(
-        "Score: +{wins} ={draws} -{losses} ({:.1}%) | Elo: {:+.1} +/- {:.1} | LOS: {:.1}%",
-        score * 100.0,
-        elo,
-        err,
-        los
-    );
+    if let Some(cfg) = sprt {
+        let llr = sprt_llr(wins, draws, losses, cfg.elo0, cfg.elo1);
+        let (lo, hi) = cfg.bounds();
+        println!(
+            "Score: +{wins} ={draws} -{losses} ({:.1}%) | Elo: {:+.1} +/- {:.1} | LOS: {:.1}% | LLR: {:+.2} [{:.2}, {:.2}]",
+            score * 100.0,
+            elo,
+            err,
+            los,
+            llr,
+            lo,
+            hi
+        );
+    } else {
+        println!(
+            "Score: +{wins} ={draws} -{losses} ({:.1}%) | Elo: {:+.1} +/- {:.1} | LOS: {:.1}%",
+            score * 100.0,
+            elo,
+            err,
+            los
+        );
+    }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_match(
     engine_a_path: &str,
     engine_b_path: &str,
@@ -697,6 +748,8 @@ fn run_match(
     elo_b: Option<u16>,
     threads_a: usize,
     book_a: bool,
+    concurrency: usize,
+    sprt: Option<SprtConfig>,
 ) {
     let openings: Vec<String> = fs::read_to_string(openings_path)
         .expect("failed to read openings file")
@@ -706,11 +759,7 @@ fn run_match(
         .collect();
     assert!(!openings.is_empty(), "openings file is empty");
 
-    let mut eng_a =
-        UciEngine::spawn(engine_a_path, 64, threads_a, None, book_a).expect("failed to spawn Engine A");
-    let mut eng_b =
-        UciEngine::spawn(engine_b_path, 64, 1, elo_b, false).expect("failed to spawn Engine B");
-
+    let workers = concurrency.max(1).min(num_games.max(1));
     let mut wins = 0u32;
     let mut draws = 0u32;
     let mut losses = 0u32;
@@ -725,85 +774,157 @@ fn run_match(
         Some(e) => format!("{engine_b_path} @ Elo {e}"),
         None => engine_b_path.to_string(),
     };
-    println!(
-        "=== Shamata Arena Match: A ({engine_a_path}, T={threads_a}, Book={book_a}) vs B ({b_label}) | {num_games} games @ {base_ms}+{inc_ms}ms ==="
-    );
-
-    for g in 0..num_games {
-        let fen = &openings[(g / 2) % openings.len()];
-        let a_is_white = g % 2 == 0;
-
-        let (res, reason, moves) = if a_is_white {
-            play_game(&mut eng_a, &mut eng_b, fen, base_ms, inc_ms).expect("game error")
-        } else {
-            play_game(&mut eng_b, &mut eng_a, fen, base_ms, inc_ms).expect("game error")
-        };
-
-        let a_outcome = match (res, a_is_white) {
-            (GameResult::WhiteWin, true) | (GameResult::BlackWin, false) => {
-                wins += 1;
-                "A wins"
-            }
-            (GameResult::BlackWin, true) | (GameResult::WhiteWin, false) => {
-                losses += 1;
-                "B wins"
-            }
-            (GameResult::Draw, _) => {
-                draws += 1;
-                "Draw"
-            }
-        };
-
-        let pgn_res = match res {
-            GameResult::WhiteWin => "1-0",
-            GameResult::BlackWin => "0-1",
-            GameResult::Draw => "1/2-1/2",
-        };
-        let a_display = eng_a.name.clone();
-        let b_display = match elo_b {
-            Some(e) => format!("{} (Elo {e})", eng_b.name),
-            None => eng_b.name.clone(),
-        };
-        let white_name = if a_is_white { &a_display } else { &b_display };
-        let black_name = if a_is_white { &b_display } else { &a_display };
-        let san_movetext = format_san_movetext(fen, &moves);
-        let pgn_date = current_pgn_date();
-        let tc_str = format!("{:.2}+{:.2}", (base_ms as f64) / 1000.0, (inc_ms as f64) / 1000.0);
-        let pgn_block = format!(
-            "[Event \"Shamata Arena Match ({a_display} vs {b_display})\"]\n\
-             [Site \"Shamata Local Arena\"]\n\
-             [Date \"{pgn_date}\"]\n\
-             [Round \"{}\"]\n\
-             [White \"{white_name}\"]\n\
-             [Black \"{black_name}\"]\n\
-             [Result \"{pgn_res}\"]\n\
-             [TimeControl \"{tc_str}\"]\n\
-             [SetUp \"1\"]\n\
-             [FEN \"{fen}\"]\n\
-             [Termination \"{reason}\"]\n\
-             [Annotator \"Shamata Arena (Threads={threads_a}, Book={book_a}, Hash=64MB)\"]\n\n\
-             {san_movetext} {pgn_res}\n\n",
-            g + 1
-        );
-        if let Some(ref mut f) = pgn_file {
-            let _ = f.write_all(pgn_block.as_bytes());
-        }
-        if let Some(ref mut f) = all_pgn_file {
-            let _ = f.write_all(pgn_block.as_bytes());
-        }
-
+    if let Some(cfg) = sprt {
         println!(
-            "Game {:3}/{num_games} ({}) -> {:6} ({}, {} plies)",
-            g + 1,
-            if a_is_white { "A=W" } else { "A=B" },
-            a_outcome,
-            reason,
-            moves.len()
+            "=== Shamata Arena SPRT: A ({engine_a_path}, T={threads_a}, Book={book_a}) vs B ({b_label}) | H0={:+.1}, H1={:+.1} | max {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ===",
+            cfg.elo0, cfg.elo1
         );
-        if (g + 1) % 4 == 0 || g + 1 == num_games {
-            print_stats(wins, draws, losses);
-        }
+    } else {
+        println!(
+            "=== Shamata Arena Match: A ({engine_a_path}, T={threads_a}, Book={book_a}) vs B ({b_label}) | {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ==="
+        );
     }
+
+    let next_game = AtomicUsize::new(0);
+    let stop_flag = AtomicBool::new(false);
+    let (tx, rx) = mpsc::channel::<(usize, GameResult, String, Vec<String>, String, String)>();
+
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            let tx = tx.clone();
+            let openings = &openings;
+            let next_game = &next_game;
+            let stop_flag = &stop_flag;
+            s.spawn(move || {
+                let mut eng_a = UciEngine::spawn(engine_a_path, 64, threads_a, None, book_a)
+                    .expect("failed to spawn Engine A");
+                let mut eng_b = UciEngine::spawn(engine_b_path, 64, 1, elo_b, false)
+                    .expect("failed to spawn Engine B");
+                let a_display = eng_a.name.clone();
+                let b_display = match elo_b {
+                    Some(e) => format!("{} (Elo {e})", eng_b.name),
+                    None => eng_b.name.clone(),
+                };
+
+                while !stop_flag.load(Ordering::Relaxed) {
+                    let g = next_game.fetch_add(1, Ordering::Relaxed);
+                    if g >= num_games {
+                        break;
+                    }
+                    let fen = &openings[(g / 2) % openings.len()];
+                    let a_is_white = g % 2 == 0;
+                    let (res, reason, moves) = if a_is_white {
+                        play_game(&mut eng_a, &mut eng_b, fen, base_ms, inc_ms)
+                            .expect("game error")
+                    } else {
+                        play_game(&mut eng_b, &mut eng_a, fen, base_ms, inc_ms)
+                            .expect("game error")
+                    };
+                    if tx
+                        .send((g, res, reason, moves, a_display.clone(), b_display.clone()))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(tx);
+
+        let mut completed = 0usize;
+        let mut sprt_verdict: Option<&'static str> = None;
+        for (g, res, reason, moves, a_display, b_display) in rx {
+            completed += 1;
+            let fen = &openings[(g / 2) % openings.len()];
+            let a_is_white = g % 2 == 0;
+
+            let a_outcome = match (res, a_is_white) {
+                (GameResult::WhiteWin, true) | (GameResult::BlackWin, false) => {
+                    wins += 1;
+                    "A wins"
+                }
+                (GameResult::BlackWin, true) | (GameResult::WhiteWin, false) => {
+                    losses += 1;
+                    "B wins"
+                }
+                (GameResult::Draw, _) => {
+                    draws += 1;
+                    "Draw"
+                }
+            };
+
+            let pgn_res = match res {
+                GameResult::WhiteWin => "1-0",
+                GameResult::BlackWin => "0-1",
+                GameResult::Draw => "1/2-1/2",
+            };
+            let white_name = if a_is_white { &a_display } else { &b_display };
+            let black_name = if a_is_white { &b_display } else { &a_display };
+            let san_movetext = format_san_movetext(fen, &moves);
+            let pgn_date = current_pgn_date();
+            let tc_str = format!(
+                "{:.2}+{:.2}",
+                (base_ms as f64) / 1000.0,
+                (inc_ms as f64) / 1000.0
+            );
+            let pgn_block = format!(
+                "[Event \"Shamata Arena Match ({a_display} vs {b_display})\"]\n\
+                 [Site \"Shamata Local Arena\"]\n\
+                 [Date \"{pgn_date}\"]\n\
+                 [Round \"{}\"]\n\
+                 [White \"{white_name}\"]\n\
+                 [Black \"{black_name}\"]\n\
+                 [Result \"{pgn_res}\"]\n\
+                 [TimeControl \"{tc_str}\"]\n\
+                 [SetUp \"1\"]\n\
+                 [FEN \"{fen}\"]\n\
+                 [Termination \"{reason}\"]\n\
+                 [Annotator \"Shamata Arena (Threads={threads_a}, Book={book_a}, Hash=64MB)\"]\n\n\
+                 {san_movetext} {pgn_res}\n\n",
+                g + 1
+            );
+            if let Some(ref mut f) = pgn_file {
+                let _ = f.write_all(pgn_block.as_bytes());
+            }
+            if let Some(ref mut f) = all_pgn_file {
+                let _ = f.write_all(pgn_block.as_bytes());
+            }
+
+            println!(
+                "Game {:3}/{num_games} (#{}, {}) -> {:6} ({}, {} plies)",
+                completed,
+                g + 1,
+                if a_is_white { "A=W" } else { "A=B" },
+                a_outcome,
+                reason,
+                moves.len()
+            );
+
+            if let Some(cfg) = sprt {
+                if completed >= 10 {
+                    let llr = sprt_llr(wins, draws, losses, cfg.elo0, cfg.elo1);
+                    let (lo, hi) = cfg.bounds();
+                    if llr >= hi {
+                        sprt_verdict = Some("H1 ACCEPTED (pass)");
+                        stop_flag.store(true, Ordering::Relaxed);
+                    } else if llr <= lo {
+                        sprt_verdict = Some("H0 ACCEPTED (fail)");
+                        stop_flag.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+
+            if completed % 4 == 0 || completed == num_games || sprt_verdict.is_some() {
+                print_stats(wins, draws, losses, sprt);
+            }
+        }
+
+        if let Some(verdict) = sprt_verdict {
+            println!("=== SPRT Result: {verdict} after {completed} games ===");
+        } else if sprt.is_some() {
+            println!("=== SPRT Result: INCONCLUSIVE after {completed} games ===");
+        }
+    });
 }
 
 fn sigmoid(eval_cp: f64, k: f64) -> f64 {
@@ -1121,7 +1242,59 @@ fn main() {
                 .get(10)
                 .map(String::as_str)
                 .unwrap_or("tools/openings.epd");
-            run_match(eng_a, eng_b, games, base_ms, inc_ms, openings, elo_b, threads_a, book_a);
+            let concurrency: usize = args.get(11).and_then(|s| s.parse().ok()).unwrap_or(1);
+            run_match(
+                eng_a,
+                eng_b,
+                games,
+                base_ms,
+                inc_ms,
+                openings,
+                elo_b,
+                threads_a,
+                book_a,
+                concurrency,
+                None,
+            );
+        }
+        Some("sprt") => {
+            let eng_a = args
+                .get(2)
+                .map(String::as_str)
+                .unwrap_or("target/release/shamata.exe");
+            let eng_b = args
+                .get(3)
+                .map(String::as_str)
+                .unwrap_or("baselines/shamata-0.15.0.exe");
+            let elo0: f64 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            let elo1: f64 = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(15.0);
+            let max_games: usize = args.get(6).and_then(|s| s.parse().ok()).unwrap_or(400);
+            let base_ms: u64 = args.get(7).and_then(|s| s.parse().ok()).unwrap_or(2000);
+            let inc_ms: u64 = args.get(8).and_then(|s| s.parse().ok()).unwrap_or(50);
+            let concurrency: usize = args.get(9).and_then(|s| s.parse().ok()).unwrap_or(4);
+            let openings = args
+                .get(10)
+                .map(String::as_str)
+                .unwrap_or("tools/openings.epd");
+            let sprt = SprtConfig {
+                elo0,
+                elo1,
+                alpha: 0.05,
+                beta: 0.05,
+            };
+            run_match(
+                eng_a,
+                eng_b,
+                max_games,
+                base_ms,
+                inc_ms,
+                openings,
+                None,
+                1,
+                false,
+                concurrency,
+                Some(sprt),
+            );
         }
         Some("tune") => {
             let games: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(24);
@@ -1135,7 +1308,8 @@ fn main() {
         _ => {
             println!("Usage:");
             println!("  shamata_arena tactics <engine> [movetime_ms] [suite_path]");
-            println!("  shamata_arena match <engine_a> <engine_b> [games] [base_ms] [inc_ms] [openings_path]");
+            println!("  shamata_arena match <engine_a> <engine_b> [games] [base_ms] [inc_ms] [elo_b] [threads_a] [book_a] [openings_path] [concurrency]");
+            println!("  shamata_arena sprt <engine_a> <engine_b> [elo0] [elo1] [max_games] [base_ms] [inc_ms] [concurrency] [openings_path]");
             println!("  shamata_arena tune [selfplay_games] [epochs] [openings_path]");
         }
     }
