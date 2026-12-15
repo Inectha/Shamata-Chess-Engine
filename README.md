@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/shamata-logo.jpg" alt="Shamata Chess Engine Logo" width="240" />
+</p>
+
 # Shamata Chess Engine (v0.18.0)
 
 **100% Original Classical UCI Chess Engine in Rust — Super-GM Strength (`2800+` Stockfish-Calibrated), Prophylactic Human Risk Analysis & Native Lichess Bot.**
