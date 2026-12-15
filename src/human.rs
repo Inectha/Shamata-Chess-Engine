@@ -3,7 +3,7 @@
 //! Features:
 //! - TT-warm depth 6-7 MultiPV-2 path robustness (own tightrope vs opponent pressure)
 //! - Ply-oscillation stability tracking via `SearchResult.depth_scores` (no deep-move penalty)
-//! - Hybrid Svidler GM choice rule (`<= 25 cp` top band on full strength, `MultiPV = 3`)
+//! - Hybrid Practical GM choice rule (`<= 25 cp` top band on full strength, `MultiPV = 3`)
 //! - Tactical tension measurement (qsearch vs static evaluation)
 //! - Objective WDL vs Human WDL probability models (for live broadcast overlays)
 //! - Backwards-compatible Broadcast JSON telemetry (`SHAMATA_JSON`) + UCI `info string`
@@ -232,7 +232,7 @@ fn compute_window_oscillation(window: &[i32]) -> i32 {
     ((osc_sum / steps) + peak_decay).clamp(0, 400)
 }
 
-/// Evaluates candidate moves with Shamata's Svidler GM Robustness & Broadcast layer and picks the final move.
+/// Evaluates candidate moves with Shamata's HumanGM Robustness & Broadcast layer and picks the final move.
 pub fn decide_human_move(
     board: &mut Board,
     result: &SearchResult,
@@ -707,7 +707,7 @@ fn compute_style_bonus(
 /// Maximum centipawn concession allowed on full Super-GM strength (`!UCI_LimitStrength && TimePressure < 40`).
 pub const GM_MAX_DROP_CP: i32 = 12;
 
-/// Full-strength Svidler GM hybrid choice rule (`<= 12 cp`, never on forced mate/tactical win)
+/// Full-strength Practical GM hybrid choice rule (`<= 12 cp`, never on forced mate/tactical win)
 /// + Elo / TimePressure softmax sampling when `UCI_LimitStrength` or `TimePressure >= 40`.
 pub fn select_move(
     reports: &[CandidateReport],
@@ -1334,7 +1334,7 @@ mod tests {
         assert_eq!(mate_dec.chosen_move.to_uci(), "h5f7");
         assert_eq!(mate_dec.chosen_move, mate_res.best_move);
 
-        // 2. Direct unit verification of the <= 25 cp Svidler hybrid choice boundary
+        // 2. Direct unit verification of the <= 25 cp Practical GM hybrid choice boundary
         let mv1 = Move::new(12, 28, Move::FLAG_DOUBLE_PAWN); // e2e4
         let mv2 = Move::new(11, 27, Move::FLAG_DOUBLE_PAWN); // d2d4
         let fragile_top = CandidateReport {

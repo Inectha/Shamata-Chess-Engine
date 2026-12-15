@@ -2,7 +2,7 @@
 //!
 //! Built behind `--features lichess` so `shamata.exe` stays 100% pure zero-network UCI.
 //! Directly embeds Shamata's engine library (`SearchPool`, lock-free `TranspositionTable`,
-//! Polyglot book, local Syzygy WDL/DTZ, Svidler `HumanGM` layer) without UCI pipe overhead,
+//! Polyglot book, local Syzygy WDL/DTZ, `HumanGM` layer) without UCI pipe overhead,
 //! plus Lichess Cloud 7-piece Syzygy fallback, background pondering, and GM etiquette.
 
 use std::env;
@@ -313,8 +313,20 @@ struct StreamEvent {
 
 #[derive(Debug, Deserialize)]
 struct GameEventInfo {
-    #[serde(default, alias = "gameId")]
+    #[serde(default)]
     id: String,
+    #[serde(default, rename = "gameId")]
+    game_id: String,
+}
+
+impl GameEventInfo {
+    fn resolved_id(&self) -> &str {
+        if !self.game_id.is_empty() {
+            &self.game_id
+        } else {
+            &self.id
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -735,6 +747,25 @@ pub fn select_cloud_tb_move(
     }
 }
 
+fn build_tls_agent(
+    timeout_connect: Duration,
+    timeout_read: Duration,
+    timeout_write: Option<Duration>,
+    user_agent: &str,
+) -> ureq::Agent {
+    let connector = native_tls::TlsConnector::new()
+        .expect("Failed to initialize native-tls TLS connector");
+    let mut builder = ureq::AgentBuilder::new()
+        .tls_connector(Arc::new(connector))
+        .timeout_connect(timeout_connect)
+        .timeout_read(timeout_read)
+        .user_agent(user_agent);
+    if let Some(write) = timeout_write {
+        builder = builder.timeout_write(write);
+    }
+    builder.build()
+}
+
 fn probe_cloud_tablebase(
     cfg: &BotConfig,
     board: &mut Board,
@@ -743,11 +774,12 @@ fn probe_cloud_tablebase(
     let timeout_ms = cfg
         .cloud_tablebase_timeout_ms
         .min((our_time_ms / 8).max(200));
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_millis(timeout_ms))
-        .timeout_read(Duration::from_millis(timeout_ms))
-        .user_agent(&format!("Shamata-Lichess-Bot/{BOT_VERSION}"))
-        .build();
+    let agent = build_tls_agent(
+        Duration::from_millis(timeout_ms),
+        Duration::from_millis(timeout_ms),
+        None,
+        &format!("Shamata-Lichess-Bot/{BOT_VERSION}"),
+    );
 
     let fen = board.to_fen();
     let url = format!(
@@ -775,19 +807,20 @@ struct LichessClient {
 impl LichessClient {
     fn new(cfg: &BotConfig) -> Self {
         let ua = format!("Shamata-Lichess-Bot/{BOT_VERSION}");
-        let api_agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(10))
-            .timeout_read(Duration::from_secs(15))
-            .timeout_write(Duration::from_secs(10))
-            .user_agent(&ua)
-            .build();
+        let api_agent = build_tls_agent(
+            Duration::from_secs(10),
+            Duration::from_secs(15),
+            Some(Duration::from_secs(10)),
+            &ua,
+        );
         // Lichess emits a newline heartbeat every ~6-7s on event & game streams;
         // 75s read timeout catches dead sockets cleanly without false timeouts.
-        let stream_agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(Duration::from_secs(75))
-            .user_agent(&ua)
-            .build();
+        let stream_agent = build_tls_agent(
+            Duration::from_secs(15),
+            Duration::from_secs(75),
+            None,
+            &ua,
+        );
 
         Self {
             base_url: cfg.lichess_url.clone(),
@@ -822,6 +855,7 @@ impl LichessClient {
             .stream_agent
             .get(&url)
             .set("Authorization", &self.auth_header)
+            .set("Accept-Encoding", "identity")
             .call()
         {
             Ok(resp) => Ok(Box::new(BufReader::new(resp.into_reader()))),
@@ -1775,7 +1809,7 @@ fn run_game_session(
                         }
                     }
 
-                    // 2d. Full Shamata Search + Svidler HumanGM Layer
+                    // 2d. Full Shamata Search + HumanGM Layer
                     if let Some(found) = picked {
                         found
                     } else {
@@ -2013,7 +2047,7 @@ fn main() {
     };
 
     println!("================================================================================");
-    println!("  Shamata Lichess Bot v{BOT_VERSION} — 100% Classical HCE + Svidler HumanGM");
+    println!("  Shamata Lichess Bot v{BOT_VERSION} — 100% Classical HCE + HumanGM");
     println!("================================================================================");
     if loaded_files.is_empty() {
         println!("  Config      : built-in defaults (no lichess.toml found)");
@@ -2139,7 +2173,10 @@ fn main() {
 
             let ev: StreamEvent = match serde_json::from_str(trimmed) {
                 Ok(parsed) => parsed,
-                Err(_) => continue,
+                Err(e) => {
+                    eprintln!("[STREAM] Ignoring malformed event JSON ({e})");
+                    continue;
+                }
             };
 
             match ev.event_type.as_str() {
@@ -2200,26 +2237,27 @@ fn main() {
                 }
                 "gameStart" => {
                     let Some(g) = ev.game else { continue };
-                    if g.id.is_empty() {
+                    let game_id = g.resolved_id().to_string();
+                    if game_id.is_empty() {
                         continue;
                     }
                     pending_accept = None;
 
                     let mut slot = active_game.lock().unwrap();
                     if let Some(ref running_id) = *slot {
-                        if running_id == &g.id {
+                        if running_id == &game_id {
                             continue;
                         }
                         eprintln!(
                             "[WARN] Game '{}' started while '{}' is still active; queueing skipped (1-game focus).",
-                            g.id, running_id
+                            game_id, running_id
                         );
                         continue;
                     }
-                    *slot = Some(g.id.clone());
+                    *slot = Some(game_id.clone());
                     drop(slot);
 
-                    let gid = g.id;
+                    let gid = game_id;
                     let bid = bot_id.clone();
                     let cfg_clone = cfg.clone();
                     let client_clone = client.clone();
@@ -2496,5 +2534,24 @@ mod tests {
         assert!(res.depth >= 1);
         assert!(chosen != Move::NONE);
         assert!(dec.is_some());
+    }
+
+    #[test]
+    fn lichess_ndjson_event_and_game_stream_deserialization() {
+        // Real Lichess `gameStart` event includes BOTH `gameId` AND `id` in `game`
+        let game_start_json = r#"{"type":"gameStart","game":{"fullId":"j08JRM9hxxxx","gameId":"j08JRM9h","fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","color":"black","lastMove":"","source":"friend","status":{"id":20,"name":"started"},"variant":{"key":"standard","name":"Standard"},"speed":"blitz","perf":"blitz","rated":false,"hasMoved":false,"opponent":{"id":"inectha","username":"Inectha","rating":1500},"isMyTurn":false,"secondsLeft":180,"id":"j08JRM9h","compat":{"bot":true,"board":true}}}"#;
+        let ev: StreamEvent = serde_json::from_str(game_start_json).expect("gameStart must parse");
+        assert_eq!(ev.event_type, "gameStart");
+        assert_eq!(ev.game.unwrap().resolved_id(), "j08JRM9h");
+
+        // Real Lichess `gameFull`, `gameState`, `chatLine`, and `opponentGone` payloads
+        let game_full_json = r#"{"id":"j08JRM9h","variant":{"key":"standard","name":"Standard","short":"Std"},"clock":{"initial":180000,"increment":2000},"speed":"blitz","perf":{"name":"Blitz"},"rated":false,"createdAt":1700000000000,"white":{"id":"inectha","name":"Inectha","title":null,"rating":1500,"provisional":true},"black":{"id":"shamatabot","name":"ShamataBot","title":"BOT","rating":3000,"provisional":true},"initialFen":"startpos","type":"gameFull","state":{"type":"gameState","moves":"g1f3","wtime":180000,"btime":180000,"winc":2000,"binc":2000,"status":"started"}}"#;
+        let gf: GameStreamLine = serde_json::from_str(game_full_json).expect("gameFull must parse");
+        assert_eq!(gf.line_type, "gameFull");
+        assert_eq!(gf.state.unwrap().moves, "g1f3");
+
+        let chat_json = r#"{"type":"chatLine","room":"player","username":"ShamataBot","text":"Hello!"}"#;
+        let cl: GameStreamLine = serde_json::from_str(chat_json).expect("chatLine must parse");
+        assert_eq!(cl.line_type, "chatLine");
     }
 }

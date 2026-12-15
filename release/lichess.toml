@@ -16,7 +16,7 @@ lichess_url = "https://lichess.org"
 cloud_tablebase_url = "https://tablebase.lichess.ovh/standard"
 
 # ------------------------------------------------------------------------------
-# Engine & Svidler HumanGM Settings
+# Engine & HumanGM Settings
 # ------------------------------------------------------------------------------
 threads = 4
 hash_mb = 256

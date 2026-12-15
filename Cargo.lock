@@ -607,6 +607,7 @@ dependencies = [
 name = "shamata"
 version = "0.18.0"
 dependencies = [
+ "native-tls",
  "serde",
  "serde_json",
  "shakmaty",
