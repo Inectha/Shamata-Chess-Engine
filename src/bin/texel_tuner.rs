@@ -1,8 +1,16 @@
-//! High-speed Adam Texel Evaluation Tuner trained on real TWIC Grandmaster PGN databases.
+//! High-speed Adam Texel Evaluation Tuner trained on real TWIC 2600+ Grandmaster PGN databases.
+//!
+//! Phase 1.4 (`v0.18.0`) calibration features:
+//! - Qsearch-quiet filtering (`|qsearch - static_eval| <= 35 cp`, not in check) on 2600+ GM games,
+//!   deduplicated by Zobrist hash across both White-to-move and Black-to-move plies.
+//! - Centipawn scale anchored to `MG_VALUE[Pawn] ≈ 100 cp` with zero-centered PSQT gauge projection.
+//! - Left-right PSQT symmetry regularization on all non-King PSQTs (Pawn, Knight, Bishop, Rook, Queen).
+//! - Isotonic (PAVA) monotonic projection on `PASSED_PAWN_MG` and `PASSED_PAWN_EG`.
 //!
 //! Usage:
-//!   texel_tuner [min_elo] [max_positions] [epochs]
+//!   texel_tuner [min_elo=2600] [max_positions=120000] [epochs=300]
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -191,6 +199,7 @@ fn tokenize_pgn_movetext(text: &str) -> Vec<String> {
 struct Sample {
     trace: LinearTrace,
     outcome: f32,
+    is_val: bool,
 }
 
 fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
@@ -202,7 +211,7 @@ fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
         .collect();
     pgn_files.sort();
 
-    let tt = TranspositionTable::new(4);
+    let tt = TranspositionTable::new(8);
     let stop = Arc::new(AtomicBool::new(false));
     let nodes = Arc::new(AtomicU64::new(0));
     let weights = StyleWeights::default();
@@ -220,8 +229,12 @@ fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
     );
 
     let mut samples = Vec::with_capacity(max_positions);
+    let mut seen_hashes: HashSet<u64> = HashSet::with_capacity(max_positions * 2);
     let mut games_parsed = 0usize;
     let mut games_used = 0usize;
+    let mut bucket_counts = [0usize; 3]; // Stratified W / D / L game counters for balanced train/val split
+    let mut white_stm_cnt = 0usize;
+    let mut black_stm_cnt = 0usize;
 
     for path in &pgn_files {
         let Ok(file) = File::open(path) else { continue };
@@ -234,18 +247,23 @@ fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
         let mut movetext = String::new();
         let mut in_moves = false;
 
-        let process_game = |w_elo: u16,
-                            b_elo: u16,
-                            out: Option<f32>,
-                            fen: Option<&str>,
-                            mt: &str,
-                            samples: &mut Vec<Sample>,
-                            q_searcher: &mut Searcher,
-                            games_parsed: &mut usize,
-                            games_used: &mut usize| {
+        let mut process_game = |w_elo: u16,
+                                b_elo: u16,
+                                out: Option<f32>,
+                                fen: Option<&str>,
+                                mt: &str,
+                                samples: &mut Vec<Sample>,
+                                q_searcher: &mut Searcher,
+                                games_parsed: &mut usize,
+                                games_used: &mut usize| {
             *games_parsed += 1;
             let Some(res) = out else { return };
-            if w_elo < min_elo || b_elo < min_elo || mt.trim().is_empty() {
+            let min_player_elo = min_elo.saturating_sub(100);
+            if ((w_elo as u32 + b_elo as u32) / 2) < (min_elo as u32)
+                || w_elo < min_player_elo
+                || b_elo < min_player_elo
+                || mt.trim().is_empty()
+            {
                 return;
             }
             let Ok(mut board) = (match fen {
@@ -259,28 +277,47 @@ fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
             if tokens.len() < 24 {
                 return;
             }
+            let bucket = if res > 0.75 {
+                0
+            } else if res < 0.25 {
+                2
+            } else {
+                1
+            };
+            let is_val_game = (bucket_counts[bucket] % 7) == 0;
+            bucket_counts[bucket] += 1;
             *games_used += 1;
+            let mut game_samples = 0usize;
 
             for (ply, tok) in tokens.iter().enumerate() {
                 let Some(mv) = parse_san_move(&mut board, tok) else {
                     break;
                 };
-                // Sample every 2nd ply from ply 20..=120 (move 10+) on quiet, non-check positions
-                if ply >= 20
-                    && ply <= 120
-                    && ply % 2 == 0
+                // Sample every 3rd ply (alternating W/B side-to-move) up to 20 positions/game
+                // so marathon endgames do not dominate and intra-game autocorrelation stays low.
+                if (16..=160).contains(&ply)
+                    && ply % 3 == 0
+                    && game_samples < 20
                     && !board.in_check(board.side)
                     && !mv.is_capture()
                     && !mv.is_promotion()
                     && samples.len() < max_positions
+                    && seen_hashes.insert(board.hash)
                 {
                     let stat = evaluate_fast(&board, &weights);
                     let qv = q_searcher.qsearch_eval(&mut board);
-                    if qv.abs() < 1500 && (qv - stat).abs() < 30 {
+                    if qv.abs() < 1500 && (qv - stat).abs() <= 35 {
+                        if board.side == shamata::types::Color::White {
+                            white_stm_cnt += 1;
+                        } else {
+                            black_stm_cnt += 1;
+                        }
                         samples.push(Sample {
                             trace: extract_linear_trace(&board),
                             outcome: res,
+                            is_val: is_val_game,
                         });
+                        game_samples += 1;
                     }
                 }
                 if board.make_move(mv).is_none() {
@@ -357,12 +394,14 @@ fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
     }
 
     println!(
-        "Scanned {} games across {} PGN file(s) -> used {} games (Elo >= {}) -> extracted {} quiet GM positions",
+        "Scanned {} games across {} PGN file(s) -> used {} games (Elo >= {}) -> extracted {} unique qsearch-quiet GM positions (W-stm: {}, B-stm: {})",
         games_parsed,
         pgn_files.len(),
         games_used,
         min_elo,
-        samples.len()
+        samples.len(),
+        white_stm_cnt,
+        black_stm_cnt
     );
     samples
 }
@@ -450,6 +489,14 @@ fn initial_weights_vec() -> [f64; NUM_TEXEL_PARAMS] {
         W::KING_EXPOSURE_MG,
         W::KING_ACTIVE_EG,
         W::KING_PAWN_ATTACK_EG,
+        W::THREAT_MINOR_ON_ROOK_MG,
+        W::THREAT_MINOR_ON_ROOK_EG,
+        W::THREAT_MINOR_ON_QUEEN_MG,
+        W::THREAT_MINOR_ON_QUEEN_EG,
+        W::THREAT_ROOK_ON_QUEEN_MG,
+        W::THREAT_ROOK_ON_QUEEN_EG,
+        W::HANGING_PIECE_MG,
+        W::HANGING_PIECE_EG,
     ];
     for (i, &val) in scalars.iter().enumerate() {
         w[IDX_SCALAR + i] = val as f64;
@@ -482,17 +529,378 @@ fn dataset_mse(samples: &[Sample], w: &[f64; NUM_TEXEL_PARAMS], k: f64) -> f64 {
 }
 
 fn find_optimal_k(samples: &[Sample], w: &[f64; NUM_TEXEL_PARAMS]) -> f64 {
-    let mut best_k = 0.0055f64;
+    let evals: Vec<(f64, f64)> = samples
+        .iter()
+        .map(|s| (eval_trace(&s.trace, w), s.outcome as f64))
+        .collect();
+    let mse_for_k = |k: f64| -> f64 {
+        let mut sum = 0.0;
+        for &(ev, out) in &evals {
+            let p = sigmoid(ev, k);
+            let d = out - p;
+            sum += d * d;
+        }
+        sum / evals.len().max(1) as f64
+    };
+
+    let mut best_k = 0.0058f64;
     let mut best_err = f64::MAX;
-    for step in 20..=120 {
-        let k = (step as f64) * 0.0001;
-        let err = dataset_mse(samples, w, k);
+    for step in 10..=60 {
+        let k = (step as f64) * 0.0002;
+        let err = mse_for_k(k);
+        if err < best_err {
+            best_err = err;
+            best_k = k;
+        }
+    }
+    let lo = ((best_k - 0.00025) * 100_000.0).round() as i32;
+    let hi = ((best_k + 0.00025) * 100_000.0).round() as i32;
+    for step in lo.max(150)..=hi.min(1500) {
+        let k = (step as f64) * 0.00001;
+        let err = mse_for_k(k);
         if err < best_err {
             best_err = err;
             best_k = k;
         }
     }
     best_k
+}
+
+/// Exact L2 isotonic (Pool Adjacent Violators) projection enforcing:
+/// `vals[0] >= min_first` and `vals[i] >= vals[i - 1] + min_step` for `i = 1..6`.
+fn project_monotone_passers(vals: &mut [f64; 6], min_first: f64, min_step: f64) {
+    let mut blk_sum = [0.0f64; 6];
+    let mut blk_cnt = [0usize; 6];
+    let mut n_blk = 0usize;
+    for i in 0..6 {
+        let shifted = vals[i] - (i as f64) * min_step;
+        blk_sum[n_blk] = shifted;
+        blk_cnt[n_blk] = 1;
+        n_blk += 1;
+        while n_blk >= 2
+            && (blk_sum[n_blk - 2] / blk_cnt[n_blk - 2] as f64)
+                > (blk_sum[n_blk - 1] / blk_cnt[n_blk - 1] as f64)
+        {
+            blk_sum[n_blk - 2] += blk_sum[n_blk - 1];
+            blk_cnt[n_blk - 2] += blk_cnt[n_blk - 1];
+            n_blk -= 1;
+        }
+    }
+    let mut idx = 0usize;
+    for b in 0..n_blk {
+        let avg = (blk_sum[b] / blk_cnt[b] as f64).max(min_first);
+        for _ in 0..blk_cnt[b] {
+            vals[idx] = avg + (idx as f64) * min_step;
+            idx += 1;
+        }
+    }
+}
+
+/// Builds a clean, smooth classical GM `100 cp`-calibrated prior vector (eliminating legacy `0.17`
+/// overfit PSQT artifacts such as `Ke1 > Kg1` or negative central 5th-rank endgame pawns) so L2
+/// regularization pulls rare squares toward sound Grandmaster piece placement.
+fn build_calibrated_prior() -> [f64; NUM_TEXEL_PARAMS] {
+    let mut prior = initial_weights_vec();
+
+    // 1. Standard 100 cp centipawn material priors
+    prior[IDX_MG_VAL..IDX_MG_VAL + 5].copy_from_slice(&[100.0, 320.0, 330.0, 500.0, 950.0]);
+    prior[IDX_EG_VAL..IDX_EG_VAL + 5].copy_from_slice(&[110.0, 320.0, 330.0, 525.0, 950.0]);
+
+    // 2. Clean monotonic passed-pawn & strategic scalar priors
+    prior[IDX_PASS_MG..IDX_PASS_MG + 6].copy_from_slice(&[4.0, 8.0, 16.0, 34.0, 62.0, 95.0]);
+    prior[IDX_PASS_EG..IDX_PASS_EG + 6].copy_from_slice(&[12.0, 20.0, 36.0, 62.0, 100.0, 150.0]);
+
+    let clean_scalars: [f64; 68] = [
+        38.0, 92.0,  // BISHOP_PAIR_MG, BISHOP_PAIR_EG
+        -9.0, -10.0, // DOUBLED_MG, DOUBLED_EG
+        -10.0, -15.0, // ISOLATED_MG, ISOLATED_EG
+        -16.0, -15.0, // BACKWARD_MG, BACKWARD_EG
+        8.0, 9.0,    // PHALANX_MG, PHALANX_EG
+        14.0, 12.0,  // PROTECTED_MG, PROTECTED_EG
+        24.0, 24.0,  // ROOK_OPEN_MG, ROOK_OPEN_EG
+        12.0, 22.0,  // ROOK_SEMI_MG, ROOK_SEMI_EG
+        16.0, 24.0,  // ROOK_7TH_MG, ROOK_7TH_EG
+        16.0, 18.0,  // OUTPOST_MG, OUTPOST_EG
+        10.0, -12.0, -22.0, // KING_SHIELD_MG, KING_OPEN_OWN_MG, KING_OPEN_BOTH_MG
+        22.0, 24.0,  // THREAT_MINOR_MG, THREAT_MINOR_EG
+        42.0, 34.0,  // THREAT_ROOK_MG, THREAT_ROOK_EG
+        54.0, 44.0,  // THREAT_QUEEN_MG, THREAT_QUEEN_EG
+        4.0, 11.0, 5.0, 8.0, 2.0, 4.0, 1.0, 4.0, // MOB_* (unused linear fallbacks)
+        7.0, 6.0,    // ROOK_CONNECTED_MG, ROOK_CONNECTED_EG
+        14.0, 26.0,  // ROOK_BEHIND_PASSER_MG, ROOK_BEHIND_PASSER_EG
+        -8.0, -13.0, // BAD_BISHOP_FIXED_MG, BAD_BISHOP_FIXED_EG
+        22.0,        // BISHOP_TWO_FLANK_EG
+        7.0, 10.0,   // KNIGHT_LOCKED_CENTER_MG, KNIGHT_LOCKED_CENTER_EG
+        15.0, 12.0,  // BISHOP_OUTPOST_MG, BISHOP_OUTPOST_EG
+        12.0,        // BISHOP_LONG_DIAG_MG
+        6.0, 14.0, 7.0, // QUEENSIDE_MAJ_MG, QUEENSIDE_MAJ_EG, QUEENSIDE_ADV_EG
+        6.0, 12.0, 3.0, // CENTER_CTRL_MG, CENTER_DUO_MG, CENTER_SPACE_MG
+        -12.0, -11.0, -4.0, // KING_STORM_MG, KING_ADJ_OPEN_MG, KING_EXPOSURE_MG
+        10.0, 16.0,  // KING_ACTIVE_EG, KING_PAWN_ATTACK_EG
+        20.0, 18.0,  // THREAT_MINOR_ON_ROOK_MG, THREAT_MINOR_ON_ROOK_EG
+        28.0, 22.0,  // THREAT_MINOR_ON_QUEEN_MG, THREAT_MINOR_ON_QUEEN_EG
+        22.0, 18.0,  // THREAT_ROOK_ON_QUEEN_MG, THREAT_ROOK_ON_QUEEN_EG
+        26.0, 26.0,  // HANGING_PIECE_MG, HANGING_PIECE_EG
+    ];
+    prior[IDX_SCALAR..IDX_SCALAR + 68].copy_from_slice(&clean_scalars);
+
+    // 3. Classical GM Piece-Square Priors (row 0 = 8th rank .. row 7 = 1st rank, col 0..7 = a..h)
+    #[rustfmt::skip]
+    const PRIOR_MG_PSQT: [[i32; 64]; 6] = [
+        // Pawn MG: central d4/e4/c4 & d5/e5 space wedges rewarded; natural starting shelter intact
+        [
+              0,   0,   0,   0,   0,   0,   0,   0,
+             36,  44,  52,  60,  60,  52,  44,  36,
+             14,  20,  28,  36,  36,  28,  20,  14,
+              2,   6,  14,  22,  22,  14,   6,   2,
+             -4,  -1,   8,  16,  16,   8,  -1,  -4,
+             -6,  -3,   2,   4,   4,   2,  -3,  -6,
+             -6,  -1,   2,  -6,  -6,   2,  -1,  -6,
+              0,   0,   0,   0,   0,   0,   0,   0,
+        ],
+        // Knight MG: smooth central development (c3/f3 > d2/e2) & active outposts without +68 edge spikes
+        [
+            -42, -26, -16, -12, -12, -16, -26, -42,
+            -24,  -8,   4,   8,   8,   4,  -8, -24,
+            -10,   8,  20,  24,  24,  20,   8, -10,
+             -4,  12,  24,  30,  30,  24,  12,  -4,
+             -6,  10,  20,  26,  26,  20,  10,  -6,
+            -12,   4,  14,  16,  16,  14,   4, -12,
+            -24, -10,   0,   3,   3,   0, -10, -24,
+            -36, -22, -14, -12, -12, -14, -22, -36,
+        ],
+        // Bishop MG: respects fianchetto (b2/g2), Ruy/QGD prophylaxis (e2/d2/b3), and central diagonals
+        [
+            -22, -12, -10,  -8,  -8, -10, -12, -22,
+            -14,  -2,   4,   6,   6,   4,  -2, -14,
+             -8,   6,  12,  14,  14,  12,   6,  -8,
+             -4,  10,  14,  18,  18,  14,  10,  -4,
+             -4,   8,  14,  18,  18,  14,   8,  -4,
+             -6,  12,  10,  12,  12,  10,  12,  -6,
+             -8,  12,   4,   6,   6,   4,  12,  -8,
+            -18, -10, -10, -10, -10, -10, -10, -18,
+        ],
+        // Rook MG: central back-rank files (c1/d1/e1/f1) & 7th-rank invasion
+        [
+             12,  14,  18,  22,  22,  18,  14,  12,
+             16,  20,  24,  26,  26,  24,  20,  16,
+             -4,   4,   8,  10,  10,   8,   4,  -4,
+            -10,  -4,   2,   6,   6,   2,  -4, -10,
+            -12,  -6,   0,   4,   4,   0,  -6, -12,
+            -12,  -6,  -2,   2,   2,  -2,  -6, -12,
+            -10,  -4,   0,   4,   4,   0,  -4, -10,
+             -8,  -4,   5,  11,  11,   7,  -4,  -8,
+        ],
+        // Queen MG: flexible 2nd/3rd-rank development (Qc2/Qd2/Qe2/Qf3); avoids premature MG queen raids
+        [
+            -10,  -6,  -2,   2,   2,  -2,  -6, -10,
+             -8,  -2,   2,   4,   4,   2,  -2,  -8,
+             -6,   2,   6,   8,   8,   6,   2,  -6,
+             -4,   4,   8,  10,  10,   8,   4,  -4,
+             -4,   4,   8,  10,  10,   8,   4,  -4,
+             -4,   6,   8,  10,  10,   8,   6,  -4,
+             -4,   4,   8,   8,   8,   8,   4,  -4,
+             -8,  -4,  -2,   4,   4,  -2,  -4,  -8,
+        ],
+        // King MG: strong castled safety on g1/h1 & b1/c1; penalizes uncastled center (e1/d1/f1) & king walks
+        [
+            -48, -44, -48, -56, -56, -48, -44, -48,
+            -44, -40, -44, -52, -52, -44, -40, -44,
+            -38, -36, -42, -50, -50, -42, -36, -38,
+            -32, -30, -36, -46, -46, -36, -30, -32,
+            -26, -24, -30, -40, -40, -30, -24, -26,
+            -16, -14, -22, -32, -32, -22, -14, -16,
+              4,  10,  -4, -24, -24, -14,  12,   6,
+             14,  28,  22, -18, -14, -16,  30,  18,
+        ],
+    ];
+
+    #[rustfmt::skip]
+    const PRIOR_EG_PSQT: [[i32; 64]; 6] = [
+        // Pawn EG: strictly smooth rank progression toward promotion
+        [
+              0,   0,   0,   0,   0,   0,   0,   0,
+             68,  70,  72,  74,  74,  72,  70,  68,
+             36,  38,  40,  42,  42,  40,  38,  36,
+             14,  16,  18,  20,  20,  18,  16,  14,
+              2,   4,   6,   8,   8,   6,   4,   2,
+             -6,  -4,  -2,  -2,  -2,  -2,  -4,  -6,
+            -10,  -8,  -6,  -6,  -6,  -6,  -8, -10,
+              0,   0,   0,   0,   0,   0,   0,   0,
+        ],
+        // Knight EG: centralized endgame knight
+        [
+            -36, -24, -16, -12, -12, -16, -24, -36,
+            -22, -10,   2,   8,   8,   2, -10, -22,
+            -12,   4,  16,  20,  20,  16,   4, -12,
+             -8,   8,  20,  26,  26,  20,   8,  -8,
+             -8,   8,  20,  26,  26,  20,   8,  -8,
+            -12,   4,  14,  18,  18,  14,   4, -12,
+            -22, -10,   0,   4,   4,   0, -10, -22,
+            -34, -22, -14, -10, -10, -14, -22, -34,
+        ],
+        // Bishop EG: central long-diagonal control
+        [
+            -18, -12,  -8,  -6,  -6,  -8, -12, -18,
+            -12,  -2,   4,   6,   6,   4,  -2, -12,
+             -8,   4,  12,  14,  14,  12,   4,  -8,
+             -6,   6,  14,  18,  18,  14,   6,  -6,
+             -6,   6,  14,  18,  18,  14,   6,  -6,
+             -8,   4,  10,  14,  14,  10,   4,  -8,
+            -12,  -2,   2,   6,   6,   2,  -2, -12,
+            -18, -12,  -8,  -6,  -6,  -8, -12, -18,
+        ],
+        // Rook EG: active 6th-8th rank rooks over passive 1st-2nd rank defense
+        [
+             12,  14,  16,  18,  18,  16,  14,  12,
+             14,  16,  18,  20,  20,  18,  16,  14,
+              8,  10,  12,  14,  14,  12,  10,   8,
+              4,   6,   8,  10,  10,   8,   6,   4,
+              0,   2,   4,   6,   6,   4,   2,   0,
+             -6,  -4,  -2,   0,   0,  -2,  -4,  -6,
+            -10,  -8,  -6,  -4,  -4,  -6,  -8, -10,
+            -10,  -8,  -4,  -2,  -2,  -4,  -8, -10,
+        ],
+        // Queen EG: strong central dominance
+        [
+            -18, -10,  -4,   0,   0,  -4, -10, -18,
+            -10,   4,  12,  16,  16,  12,   4, -10,
+             -4,  10,  20,  24,  24,  20,  10,  -4,
+              0,  14,  24,  30,  30,  24,  14,   0,
+              0,  14,  24,  30,  30,  24,  14,   0,
+             -6,   8,  16,  20,  20,  16,   8,  -6,
+            -14,  -2,   4,   8,   8,   4,  -2, -14,
+            -22, -14,  -8,  -4,  -4,  -8, -14, -22,
+        ],
+        // King EG: active central fighting piece
+        [
+            -38, -26, -18, -14, -14, -18, -26, -38,
+            -22,  -6,   6,  12,  12,   6,  -6, -22,
+            -14,   6,  20,  26,  26,  20,   6, -14,
+            -10,  12,  26,  34,  34,  26,  12, -10,
+            -10,  12,  26,  34,  34,  26,  12, -10,
+            -14,   6,  18,  24,  24,  18,   6, -14,
+            -24,  -8,   2,   8,   8,   2,  -8, -24,
+            -38, -26, -18, -14, -14, -18, -26, -38,
+        ],
+    ];
+
+    for p in 0..6 {
+        for sq in 0..64 {
+            prior[IDX_MG_PSQT + p * 64 + sq] = PRIOR_MG_PSQT[p][sq] as f64;
+            prior[IDX_EG_PSQT + p * 64 + sq] = PRIOR_EG_PSQT[p][sq] as f64;
+        }
+    }
+
+    // Zero-center priors under exact gauge projection
+    apply_calibration_constraints(&mut prior);
+    prior[IDX_MG_VAL] = 100.0;
+    prior
+}
+
+/// Projects PSQT mean offsets into `MG_VALUE`/`EG_VALUE` (preserving `VAL + PSQT` invariants),
+/// anchors `MG_VALUE[Pawn] ≈ 100 cp`, caps non-King left-right PSQT discrepancy, and enforces
+/// isotonic passed-pawn monotonicity and strategic sign semantics.
+fn apply_calibration_constraints(w: &mut [f64; NUM_TEXEL_PARAMS]) {
+    // 1. Pawn valid-rank boundaries & core-rank (ranks 2..5 = rows 3..=6) zero-mean gauge projection
+    for sq in 0..8 {
+        w[IDX_MG_PSQT + sq] = 0.0;
+        w[IDX_MG_PSQT + 56 + sq] = 0.0;
+        w[IDX_EG_PSQT + sq] = 0.0;
+        w[IDX_EG_PSQT + 56 + sq] = 0.0;
+    }
+    let pawn_mg_mean: f64 = w[IDX_MG_PSQT + 24..IDX_MG_PSQT + 56].iter().sum::<f64>() / 32.0;
+    for sq in 8..56 {
+        w[IDX_MG_PSQT + sq] -= pawn_mg_mean;
+    }
+    w[IDX_MG_VAL] = (w[IDX_MG_VAL] + pawn_mg_mean).clamp(98.0, 102.0);
+
+    let pawn_eg_mean: f64 = w[IDX_EG_PSQT + 24..IDX_EG_PSQT + 56].iter().sum::<f64>() / 32.0;
+    for sq in 8..56 {
+        w[IDX_EG_PSQT + sq] -= pawn_eg_mean;
+    }
+    w[IDX_EG_VAL] = (w[IDX_EG_VAL] + pawn_eg_mean).clamp(100.0, 130.0);
+
+    // 2. Non-pawn pieces (Knight, Bishop, Rook, Queen): exact 64-square zero-mean PSQT projection into MG_VALUE / EG_VALUE
+    let mg_bounds = [(270.0, 380.0), (280.0, 395.0), (440.0, 580.0), (860.0, 1060.0)];
+    let eg_bounds = [(270.0, 380.0), (280.0, 395.0), (460.0, 610.0), (880.0, 1080.0)];
+    for p in 1..5 {
+        let pm = IDX_MG_PSQT + p * 64;
+        let mean_mg: f64 = w[pm..pm + 64].iter().sum::<f64>() / 64.0;
+        for sq in 0..64 {
+            w[pm + sq] -= mean_mg;
+        }
+        let (mlo, mhi) = mg_bounds[p - 1];
+        w[IDX_MG_VAL + p] = (w[IDX_MG_VAL + p] + mean_mg).clamp(mlo, mhi);
+
+        let pe = IDX_EG_PSQT + p * 64;
+        let mean_eg: f64 = w[pe..pe + 64].iter().sum::<f64>() / 64.0;
+        for sq in 0..64 {
+            w[pe + sq] -= mean_eg;
+        }
+        let (elo, ehi) = eg_bounds[p - 1];
+        w[IDX_EG_VAL + p] = (w[IDX_EG_VAL + p] + mean_eg).clamp(elo, ehi);
+    }
+
+    // Zero-center King PSQTs (constant cancels between both Kings)
+    for base in [IDX_MG_PSQT + 5 * 64, IDX_EG_PSQT + 5 * 64] {
+        let km: f64 = w[base..base + 64].iter().sum::<f64>() / 64.0;
+        for sq in 0..64 {
+            w[base + sq] -= km;
+        }
+    }
+
+    // 3. Exact left-right mirror symmetry on non-King PSQTs (Pawn, Knight, Bishop, Rook, Queen)
+    for p in 0..5 {
+        for row in 0..8 {
+            if p == 0 && (row == 0 || row == 7) {
+                continue;
+            }
+            for col in 0..4 {
+                let l_mg = IDX_MG_PSQT + p * 64 + row * 8 + col;
+                let r_mg = IDX_MG_PSQT + p * 64 + row * 8 + (7 - col);
+                let avg_mg = 0.5 * (w[l_mg] + w[r_mg]);
+                w[l_mg] = avg_mg;
+                w[r_mg] = avg_mg;
+
+                let l_eg = IDX_EG_PSQT + p * 64 + row * 8 + col;
+                let r_eg = IDX_EG_PSQT + p * 64 + row * 8 + (7 - col);
+                let avg_eg = 0.5 * (w[l_eg] + w[r_eg]);
+                w[l_eg] = avg_eg;
+                w[r_eg] = avg_eg;
+            }
+        }
+    }
+
+    // 4. Monotonically increasing passed pawn bonuses via exact L2 isotonic PAVA projection
+    let mut pass_mg = [0.0f64; 6];
+    let mut pass_eg = [0.0f64; 6];
+    pass_mg.copy_from_slice(&w[IDX_PASS_MG..IDX_PASS_MG + 6]);
+    pass_eg.copy_from_slice(&w[IDX_PASS_EG..IDX_PASS_EG + 6]);
+    project_monotone_passers(&mut pass_mg, 2.0, 3.0);
+    project_monotone_passers(&mut pass_eg, 8.0, 8.0);
+    w[IDX_PASS_MG..IDX_PASS_MG + 6].copy_from_slice(&pass_mg);
+    w[IDX_PASS_EG..IDX_PASS_EG + 6].copy_from_slice(&pass_eg);
+
+    // 5. Preserve strategic sign semantics for scalar bonuses and penalties
+    for &idx in &[
+        0, 1, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+        32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 58,
+        59, 60, 61, 62, 63, 64, 65, 66, 67,
+    ] {
+        w[IDX_SCALAR + idx] = w[IDX_SCALAR + idx].max(0.0);
+    }
+    w[IDX_SCALAR + 18] = w[IDX_SCALAR + 18].max(16.0); // OUTPOST_MG (true unassailable knight outpost)
+    w[IDX_SCALAR + 20] = w[IDX_SCALAR + 20].max(8.0); // KING_SHIELD_MG
+    w[IDX_SCALAR + 37] = w[IDX_SCALAR + 37].max(4.0); // ROOK_CONNECTED_MG
+    w[IDX_SCALAR + 52] = w[IDX_SCALAR + 52].max(3.0); // CENTER_CTRL_MG
+    w[IDX_SCALAR + 54] = w[IDX_SCALAR + 54].max(2.0); // CENTER_SPACE_MG
+    // Preserve natural piece-value LPDO threat hierarchy (NxQ on attacker's turn is filtered out by qsearch)
+    w[IDX_SCALAR + 62] = w[IDX_SCALAR + 62].max(w[IDX_SCALAR + 60] + 6.0); // THREAT_MINOR_ON_QUEEN_MG
+    w[IDX_SCALAR + 63] = w[IDX_SCALAR + 63].max(w[IDX_SCALAR + 61] + 4.0); // THREAT_MINOR_ON_QUEEN_EG
+    for &idx in &[2, 3, 4, 5, 6, 7, 21, 22, 41, 42, 55, 56, 57] {
+        w[IDX_SCALAR + idx] = w[IDX_SCALAR + idx].min(0.0);
+    }
 }
 
 fn write_eval_weights_file(w: &[f64; NUM_TEXEL_PARAMS], path: &str) {
@@ -531,6 +939,10 @@ fn write_eval_weights_file(w: &[f64; NUM_TEXEL_PARAMS], path: &str) {
         "QUEENSIDE_ADV_EG", "CENTER_CTRL_MG", "CENTER_DUO_MG", "CENTER_SPACE_MG",
         "KING_STORM_MG", "KING_ADJ_OPEN_MG", "KING_EXPOSURE_MG",
         "KING_ACTIVE_EG", "KING_PAWN_ATTACK_EG",
+        "THREAT_MINOR_ON_ROOK_MG", "THREAT_MINOR_ON_ROOK_EG",
+        "THREAT_MINOR_ON_QUEEN_MG", "THREAT_MINOR_ON_QUEEN_EG",
+        "THREAT_ROOK_ON_QUEEN_MG", "THREAT_ROOK_ON_QUEEN_EG",
+        "HANGING_PIECE_MG", "HANGING_PIECE_EG",
     ];
     for (i, name) in scalar_names.iter().enumerate() {
         writeln!(f, "pub const {name}: i32 = {};", r(w[IDX_SCALAR + i])).unwrap();
@@ -579,8 +991,8 @@ fn write_eval_weights_file(w: &[f64; NUM_TEXEL_PARAMS], path: &str) {
 fn main() {
     shamata::attacks::init_attacks();
     let args: Vec<String> = std::env::args().collect();
-    let min_elo: u16 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(2350);
-    let max_positions: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(100_000);
+    let min_elo: u16 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(2600);
+    let max_positions: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(120_000);
     let epochs: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(300);
 
     let t0 = Instant::now();
@@ -590,40 +1002,55 @@ fn main() {
         return;
     }
 
-    // Split 90% train / 10% validation (interleaved so every tournament is represented in both)
-    let mut train = Vec::with_capacity(samples.len() * 9 / 10);
-    let mut val = Vec::with_capacity(samples.len() / 10 + 1);
-    for (i, s) in samples.into_iter().enumerate() {
-        if i % 10 == 0 {
+    // Split 90% train / 10% validation by game (no same-game ply leakage between train and val)
+    let mut train = Vec::with_capacity(samples.len() * 9 / 10 + 16);
+    let mut val = Vec::with_capacity(samples.len() / 10 + 16);
+    for s in samples {
+        if s.is_val {
             val.push(s);
         } else {
             train.push(s);
         }
     }
 
-    let mut prior = initial_weights_vec();
-    // Anchor material prior to standard centipawn scale
-    prior[IDX_MG_VAL..IDX_MG_VAL + 5].copy_from_slice(&[100.0, 320.0, 330.0, 500.0, 950.0]);
-    prior[IDX_EG_VAL..IDX_EG_VAL + 5].copy_from_slice(&[105.0, 320.0, 330.0, 520.0, 950.0]);
-    prior[IDX_SCALAR + 20] = prior[IDX_SCALAR + 20].max(10.0); // KING_SHIELD_MG
+    let prior = build_calibrated_prior();
     let mut w = prior;
-    let k = find_optimal_k(&val, &w);
+    let k = find_optimal_k(&train, &w);
     let init_train = dataset_mse(&train, &w, k);
     let init_val = dataset_mse(&val, &w, k);
     println!(
-        "Optimal K = {:.5} | Initial MSE -> Train: {:.6}, Val: {:.6} (loaded in {:.2}s)",
+        "Split: {} train / {} val | Optimal K = {:.5} | Calibrated Prior MSE -> Train: {:.6}, Val: {:.6} (loaded in {:.2}s)",
+        train.len(),
+        val.len(),
         k,
         init_train,
         init_val,
         t0.elapsed().as_secs_f64()
     );
 
-    // Adam optimizer with frequency-aware L2 prior regularization to prevent overfitting on rare squares
+    // Adam optimizer with frequency-aware L2 prior regularization + non-King PSQT symmetry regularization
     let mut feat_freq = [0.0f64; NUM_TEXEL_PARAMS];
     for s in &train {
         for &(idx, coeff) in &s.trace.features {
             if coeff != 0.0 {
                 feat_freq[idx as usize] += 1.0;
+            }
+        }
+    }
+    // Share effective observation counts across left-right mirror squares for non-King PSQTs
+    for base in [IDX_MG_PSQT, IDX_EG_PSQT] {
+        for p in 0..5 {
+            for row in 0..8 {
+                if p == 0 && (row == 0 || row == 7) {
+                    continue;
+                }
+                for col in 0..4 {
+                    let l = base + p * 64 + row * 8 + col;
+                    let r = base + p * 64 + row * 8 + (7 - col);
+                    let shared = 0.5 * (feat_freq[l] + feat_freq[r]);
+                    feat_freq[l] = shared;
+                    feat_freq[r] = shared;
+                }
             }
         }
     }
@@ -633,14 +1060,31 @@ fn main() {
     let beta1 = 0.9f64;
     let beta2 = 0.999f64;
     let eps = 1e-8f64;
-    let base_lambda = 5.0e-6f64;
     let n_inv = 1.0 / train.len() as f64;
 
-    let mut best_val = f64::INFINITY;
+    // Anchor MG_VALUE[Pawn] = 100.0 cp as the true centipawn currency unit and lock K on the 100cp scale
+    w[IDX_MG_VAL] = 100.0;
+    apply_calibration_constraints(&mut w);
+    let k = find_optimal_k(&train, &w);
+    let prior_val_initial = dataset_mse(&val, &w, k);
+    let mut best_val = prior_val_initial;
     let mut best_w = w;
+    let mut best_epoch = 0usize;
+
+    // Average ~15 sampled plies per game -> scale Bayesian prior in independent GM game units
+    let plies_per_game = 15.0f64;
+    let game_curv = plies_per_game * 0.10 * k * k * n_inv;
+    let global_prior_lambda = 40.0 * game_curv;
+    let psqt_prior_lambda = 220.0 * game_curv;
 
     for epoch in 1..=epochs {
-        let lr = if epoch <= 150 { 1.2 } else { 0.4 };
+        let lr = if epoch <= 80 {
+            0.08
+        } else if epoch <= 180 {
+            0.035
+        } else {
+            0.015
+        };
         let mut grad = [0.0f64; NUM_TEXEL_PARAMS];
 
         for s in &train {
@@ -653,69 +1097,161 @@ fn main() {
             }
         }
 
+        // Tie left-right gradients on non-King PSQTs (halves noisy PSQT degrees of freedom & enforces L/R symmetry)
+        for base in [IDX_MG_PSQT, IDX_EG_PSQT] {
+            for p in 0..5 {
+                for row in 0..8 {
+                    if p == 0 && (row == 0 || row == 7) {
+                        continue;
+                    }
+                    for col in 0..4 {
+                        let l = base + p * 64 + row * 8 + col;
+                        let r = base + p * 64 + row * 8 + (7 - col);
+                        let g_sym = 0.5 * (grad[l] + grad[r]);
+                        grad[l] = g_sym;
+                        grad[r] = g_sym;
+                    }
+                }
+            }
+        }
+
+        for i in 0..NUM_TEXEL_PARAMS {
+            if feat_freq[i] > 0.0 {
+                let is_psqt = (IDX_MG_PSQT..IDX_PASS_MG).contains(&i);
+                let lam = if is_psqt {
+                    psqt_prior_lambda
+                } else {
+                    global_prior_lambda
+                };
+                grad[i] += lam * (w[i] - prior[i]);
+            }
+        }
+
+        // Orthogonalize PSQT gradients against MG_VALUE / EG_VALUE so Adam moments never fight the gauge projection
+        grad[IDX_MG_VAL] = 0.0; // MG Pawn is strictly anchored to 100 cp
+        grad[IDX_MG_PSQT..IDX_MG_PSQT + 8].fill(0.0);
+        grad[IDX_MG_PSQT + 56..IDX_MG_PSQT + 64].fill(0.0);
+        grad[IDX_EG_PSQT..IDX_EG_PSQT + 8].fill(0.0);
+        grad[IDX_EG_PSQT + 56..IDX_EG_PSQT + 64].fill(0.0);
+
+        let pawn_mg_g_mean: f64 =
+            grad[IDX_MG_PSQT + 24..IDX_MG_PSQT + 56].iter().sum::<f64>() / 32.0;
+        for sq in 8..56 {
+            grad[IDX_MG_PSQT + sq] -= pawn_mg_g_mean;
+        }
+        let pawn_eg_g_mean: f64 =
+            grad[IDX_EG_PSQT + 24..IDX_EG_PSQT + 56].iter().sum::<f64>() / 32.0;
+        for sq in 8..56 {
+            grad[IDX_EG_PSQT + sq] -= pawn_eg_g_mean;
+        }
+        for p in 1..5 {
+            let pm = IDX_MG_PSQT + p * 64;
+            let gm: f64 = grad[pm..pm + 64].iter().sum::<f64>() / 64.0;
+            for sq in 0..64 {
+                grad[pm + sq] -= gm;
+            }
+            let pe = IDX_EG_PSQT + p * 64;
+            let ge: f64 = grad[pe..pe + 64].iter().sum::<f64>() / 64.0;
+            for sq in 0..64 {
+                grad[pe + sq] -= ge;
+            }
+        }
+
         let b1_corr = 1.0 - beta1.powi(epoch as i32);
         let b2_corr = 1.0 - beta2.powi(epoch as i32);
 
-        for i in 0..NUM_TEXEL_PARAMS {
+        for i in 1..NUM_TEXEL_PARAMS {
             if feat_freq[i] == 0.0 {
                 w[i] = prior[i];
                 continue;
             }
-            // Stronger prior pull on rarely-seen features/PSQT squares
-            let lambda_i = base_lambda * (1.0 + 500.0 / (feat_freq[i] + 5.0));
-            let g = grad[i] + lambda_i * (w[i] - prior[i]);
+            let g = grad[i];
             m[i] = beta1 * m[i] + (1.0 - beta1) * g;
             v[i] = beta2 * v[i] + (1.0 - beta2) * g * g;
             let m_hat = m[i] / b1_corr;
             let v_hat = v[i] / b2_corr;
-            w[i] -= lr * m_hat / (v_hat.sqrt() + eps);
+            // Dampen Adam unit steps on rare squares (<60 observations) so 1-game squares never jump
+            let freq_conf = feat_freq[i] / (feat_freq[i] + 60.0);
+            let step_lr = if (IDX_MG_PSQT..IDX_PASS_MG).contains(&i) {
+                lr * 0.45 * freq_conf
+            } else {
+                lr * freq_conf
+            };
+            w[i] -= step_lr * m_hat / (v_hat.sqrt() + eps);
         }
+        w[IDX_MG_VAL] = 100.0;
 
-        // Keep pawn base values anchored so centipawn scale stays aligned with search margins
-        w[IDX_MG_VAL] = w[IDX_MG_VAL].clamp(95.0, 105.0);
-        w[IDX_EG_VAL] = w[IDX_EG_VAL].clamp(95.0, 115.0);
+        apply_calibration_constraints(&mut w);
+        w[IDX_MG_VAL] = 100.0;
 
-        // Keep passed pawn bonuses non-negative
-        for r in 0..6 {
-            w[IDX_PASS_MG + r] = w[IDX_PASS_MG + r].max(0.0);
-            w[IDX_PASS_EG + r] = w[IDX_PASS_EG + r].max(5.0);
+        let vl = dataset_mse(&val, &w, k);
+        if vl < best_val {
+            best_val = vl;
+            best_w = w;
+            best_epoch = epoch;
         }
-
-        // Preserve strategic sign semantics for scalar bonuses and penalties
-        for &idx in &[
-            0, 1, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24, 25, 26, 27, 28, 29, 30,
-            31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53,
-            54, 58, 59,
-        ] {
-            w[IDX_SCALAR + idx] = w[IDX_SCALAR + idx].max(0.0);
-        }
-        w[IDX_SCALAR + 20] = w[IDX_SCALAR + 20].max(4.0); // KING_SHIELD_MG
-        for &idx in &[2, 3, 4, 5, 6, 7, 21, 22, 41, 42, 55, 56, 57] {
-            w[IDX_SCALAR + idx] = w[IDX_SCALAR + idx].min(0.0);
-        }
-
         if epoch % 50 == 0 || epoch == epochs {
             let tr = dataset_mse(&train, &w, k);
-            let vl = dataset_mse(&val, &w, k);
-            println!("Epoch {:3}/{epochs} | Train MSE: {:.6} | Val MSE: {:.6}", epoch, tr, vl);
-            if vl < best_val {
-                best_val = vl;
-                best_w = w;
+            println!(
+                "Epoch {:3}/{epochs} (K={:.5}) | Train MSE: {:.6} | Val MSE: {:.6} (Best: {:.6} @ ep {})",
+                epoch, k, tr, vl, best_val, best_epoch
+            );
+        }
+    }
+
+    let prior_val_at_final_k = dataset_mse(&val, &prior, k);
+
+    let mut max_mg_asym = 0i32;
+    let mut max_eg_asym = 0i32;
+    for p in 0..5 {
+        for row in 0..8 {
+            if p == 0 && (row == 0 || row == 7) {
+                continue;
+            }
+            for col in 0..4 {
+                let dm = (best_w[IDX_MG_PSQT + p * 64 + row * 8 + col].round() as i32
+                    - best_w[IDX_MG_PSQT + p * 64 + row * 8 + (7 - col)].round() as i32)
+                    .abs();
+                let de = (best_w[IDX_EG_PSQT + p * 64 + row * 8 + col].round() as i32
+                    - best_w[IDX_EG_PSQT + p * 64 + row * 8 + (7 - col)].round() as i32)
+                    .abs();
+                max_mg_asym = max_mg_asym.max(dm);
+                max_eg_asym = max_eg_asym.max(de);
             }
         }
     }
 
     println!(
-        "=== Texel Tuning Complete in {:.2}s | Val MSE: {:.6} -> {:.6} (improvement: {:.4}%) ===",
+        "=== Texel Tuning Complete in {:.2}s (Final K = {:.5}, Best Epoch = {}) ===",
         t0.elapsed().as_secs_f64(),
-        init_val,
+        k,
+        best_epoch
+    );
+    println!(
+        "Val MSE: Prior = {:.6} -> Tuned = {:.6} ({:+.4}% vs Prior)",
+        prior_val_at_final_k,
         best_val,
-        (init_val - best_val) / init_val * 100.0
+        (best_val - prior_val_at_final_k) / prior_val_at_final_k * 100.0
     );
     println!(
         "Tuned Material MG: [{:.0}, {:.0}, {:.0}, {:.0}, {:.0}] | EG: [{:.0}, {:.0}, {:.0}, {:.0}, {:.0}]",
         best_w[0], best_w[1], best_w[2], best_w[3], best_w[4],
         best_w[5], best_w[6], best_w[7], best_w[8], best_w[9]
+    );
+    println!(
+        "Tuned PassedMG: [{:.0}, {:.0}, {:.0}, {:.0}, {:.0}, {:.0}] | PassedEG: [{:.0}, {:.0}, {:.0}, {:.0}, {:.0}, {:.0}]",
+        best_w[IDX_PASS_MG], best_w[IDX_PASS_MG + 1], best_w[IDX_PASS_MG + 2],
+        best_w[IDX_PASS_MG + 3], best_w[IDX_PASS_MG + 4], best_w[IDX_PASS_MG + 5],
+        best_w[IDX_PASS_EG], best_w[IDX_PASS_EG + 1], best_w[IDX_PASS_EG + 2],
+        best_w[IDX_PASS_EG + 3], best_w[IDX_PASS_EG + 4], best_w[IDX_PASS_EG + 5]
+    );
+    println!(
+        "Tuned LPDO MG/EG: MinorOnRook=({:.0},{:.0}) MinorOnQueen=({:.0},{:.0}) RookOnQueen=({:.0},{:.0}) Hanging=({:.0},{:.0}) | Max non-King PSQT L/R asym: MG={}cp, EG={}cp",
+        best_w[IDX_SCALAR + 60], best_w[IDX_SCALAR + 61],
+        best_w[IDX_SCALAR + 62], best_w[IDX_SCALAR + 63],
+        best_w[IDX_SCALAR + 64], best_w[IDX_SCALAR + 65],
+        best_w[IDX_SCALAR + 66], best_w[IDX_SCALAR + 67],
+        max_mg_asym, max_eg_asym
     );
 
     write_eval_weights_file(&best_w, "src/eval_weights.rs");

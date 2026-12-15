@@ -68,6 +68,12 @@ impl UciEngine {
         Ok(eng)
     }
 
+    fn set_option(&mut self, name: &str, value: &str) -> Result<(), String> {
+        self.send(&format!("setoption name {name} value {value}"))?;
+        self.send("isready")?;
+        self.wait_for("readyok")
+    }
+
     fn read_uci_header(&mut self) -> Result<(), String> {
         let mut line = String::new();
         loop {
@@ -166,6 +172,103 @@ impl UciEngine {
             }
         }
     }
+
+    fn go_collect(&mut self, fen: &str, go_cmd: &str) -> Result<(String, Vec<UciInfo>), String> {
+        self.set_position(fen, &[])?;
+        self.send(go_cmd)?;
+        let mut infos = Vec::new();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = self
+                .stdout
+                .read_line(&mut line)
+                .map_err(|e| format!("Read error: {e}"))?;
+            if n == 0 {
+                return Err("Engine closed stdout before bestmove".to_string());
+            }
+            let trimmed = line.trim();
+            if trimmed.starts_with("info ") {
+                if let Some(info) = parse_uci_info(trimmed) {
+                    infos.push(info);
+                }
+            } else if let Some(rest) = trimmed.strip_prefix("bestmove ") {
+                if let Some(mv) = rest.split_whitespace().next() {
+                    return Ok((mv.to_string(), infos));
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct UciInfo {
+    depth: u8,
+    multipv: usize,
+    score_cp: i32,
+    pv_move: String,
+}
+
+fn parse_uci_info(line: &str) -> Option<UciInfo> {
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    let mut depth: Option<u8> = None;
+    let mut multipv: usize = 1;
+    let mut score_cp: Option<i32> = None;
+    let mut pv_move: Option<String> = None;
+    let mut is_bound = false;
+
+    let mut i = 1usize;
+    while i < tokens.len() {
+        match tokens[i] {
+            "depth" if i + 1 < tokens.len() => {
+                depth = tokens[i + 1].parse::<u8>().ok();
+                i += 2;
+            }
+            "multipv" if i + 1 < tokens.len() => {
+                multipv = tokens[i + 1].parse::<usize>().unwrap_or(1).max(1);
+                i += 2;
+            }
+            "score" if i + 2 < tokens.len() => {
+                match tokens[i + 1] {
+                    "cp" => {
+                        score_cp = tokens[i + 2].parse::<i32>().ok();
+                    }
+                    "mate" => {
+                        if let Ok(m) = tokens[i + 2].parse::<i32>() {
+                            score_cp = Some(if m > 0 {
+                                30000 - m * 10
+                            } else {
+                                -30000 - m * 10
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+                i += 3;
+            }
+            "upperbound" | "lowerbound" => {
+                is_bound = true;
+                i += 1;
+            }
+            "pv" if i + 1 < tokens.len() => {
+                pv_move = Some(tokens[i + 1].to_string());
+                break;
+            }
+            _ => {
+                i += 1;
+            }
+        }
+    }
+
+    if is_bound {
+        return None;
+    }
+    Some(UciInfo {
+        depth: depth?,
+        multipv,
+        score_cp: score_cp?,
+        pv_move: pv_move?,
+    })
 }
 
 impl Drop for UciEngine {
@@ -750,6 +853,7 @@ fn run_match(
     book_a: bool,
     concurrency: usize,
     sprt: Option<SprtConfig>,
+    human_a: bool,
 ) {
     let openings: Vec<String> = fs::read_to_string(openings_path)
         .expect("failed to read openings file")
@@ -776,12 +880,12 @@ fn run_match(
     };
     if let Some(cfg) = sprt {
         println!(
-            "=== Shamata Arena SPRT: A ({engine_a_path}, T={threads_a}, Book={book_a}) vs B ({b_label}) | H0={:+.1}, H1={:+.1} | max {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ===",
+            "=== Shamata Arena SPRT: A ({engine_a_path}, T={threads_a}, Book={book_a}, Human={human_a}) vs B ({b_label}) | H0={:+.1}, H1={:+.1} | max {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ===",
             cfg.elo0, cfg.elo1
         );
     } else {
         println!(
-            "=== Shamata Arena Match: A ({engine_a_path}, T={threads_a}, Book={book_a}) vs B ({b_label}) | {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ==="
+            "=== Shamata Arena Match: A ({engine_a_path}, T={threads_a}, Book={book_a}, Human={human_a}) vs B ({b_label}) | {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ==="
         );
     }
 
@@ -798,6 +902,11 @@ fn run_match(
             s.spawn(move || {
                 let mut eng_a = UciEngine::spawn(engine_a_path, 64, threads_a, None, book_a)
                     .expect("failed to spawn Engine A");
+                if human_a {
+                    eng_a
+                        .set_option("HumanMode", "true")
+                        .expect("failed to set HumanMode=true on Engine A");
+                }
                 let mut eng_b = UciEngine::spawn(engine_b_path, 64, 1, elo_b, false)
                     .expect("failed to spawn Engine B");
                 let a_display = eng_a.name.clone();
@@ -1184,6 +1293,670 @@ fn run_sts(engine_path: &str, movetime_ms: u64, sts_path: &str, max_per_theme: u
     );
 }
 
+#[derive(Clone, Debug)]
+struct StabilityPos {
+    fen: String,
+    category: String,
+    label: String,
+    is_draw_or_equal: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+struct StabilityReport {
+    engine_label: String,
+    mean_volatility_cp: f64,
+    large_jumps: usize,
+    flip_flops: usize,
+    equal_draw_bias_cp: f64,
+    overall_abs_cp: f64,
+    elapsed_s: f64,
+}
+
+fn load_stability_suite(suite_path: &str) -> Vec<StabilityPos> {
+    let content = fs::read_to_string(suite_path).expect("failed to read stability suite");
+    let mut out = Vec::new();
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.split('|').map(|s| s.trim()).collect();
+        let fen = parts[0].to_string();
+        let category = if parts.len() >= 2 && !parts[1].is_empty() {
+            parts[1].to_string()
+        } else {
+            "General".to_string()
+        };
+        let label = if parts.len() >= 3 && !parts[2].is_empty() {
+            parts[2].to_string()
+        } else {
+            category.clone()
+        };
+        let cat_lower = category.to_lowercase();
+        let lbl_lower = label.to_lowercase();
+        let is_draw_or_equal = ["equal", "draw", "ocb", "philidor", "lucena", "fortress", "endgame", "k+r+b", "k+t+l", "rook_1wing"]
+            .iter()
+            .any(|kw| cat_lower.contains(kw) || lbl_lower.contains(kw));
+        out.push(StabilityPos {
+            fen,
+            category,
+            label,
+            is_draw_or_equal,
+        });
+    }
+    out
+}
+
+fn eval_stability_engine(
+    engine_path: &str,
+    max_depth: u8,
+    positions: &[StabilityPos],
+) -> StabilityReport {
+    let mut eng = UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
+    eng.set_option("MultiPV", "3").expect("failed to set MultiPV 3");
+
+    let t0 = Instant::now();
+    let mut total_delta = 0.0f64;
+    let mut delta_count = 0usize;
+    let mut large_jumps = 0usize;
+    let mut flip_flops = 0usize;
+    let mut equal_abs_sum = 0.0f64;
+    let mut equal_count = 0usize;
+    let mut overall_abs_sum = 0.0f64;
+
+    println!(
+        "--- Stability Sweep: {} (d6..d{}, MultiPV 3, {} positions) ---",
+        eng.name,
+        max_depth,
+        positions.len()
+    );
+
+    for (idx, pos) in positions.iter().enumerate() {
+        print!(
+            "\r  [{:02}/{}] [{:<14}] {:<28} ...   ",
+            idx + 1,
+            positions.len(),
+            pos.category,
+            pos.label
+        );
+        let _ = std::io::stdout().flush();
+
+        eng.new_game().expect("new_game failed");
+        let go_cmd = format!("go depth {max_depth}");
+        let (_best, infos) = eng.go_collect(&pos.fen, &go_cmd).expect("go_collect failed");
+
+        // Keep latest PV1 info per depth (6..=max_depth)
+        let mut by_depth: BTreeMap<u8, (i32, String)> = BTreeMap::new();
+        for info in infos {
+            if info.multipv == 1 && info.depth >= 6 && info.depth <= max_depth {
+                by_depth.insert(info.depth, (info.score_cp, info.pv_move));
+            }
+        }
+
+        let mut prev_d: Option<u8> = None;
+        let mut prev_cp = 0i32;
+        let mut prev_mv = String::new();
+        let mut pos_jumps = 0usize;
+        let mut pos_flips = 0usize;
+        let mut last_cp = 0i32;
+
+        for (&d, (cp, mv)) in &by_depth {
+            last_cp = *cp;
+            if let Some(pd) = prev_d {
+                if d == pd + 1 {
+                    let diff = (*cp - prev_cp).abs();
+                    total_delta += diff as f64;
+                    delta_count += 1;
+                    if diff > 45 {
+                        large_jumps += 1;
+                        pos_jumps += 1;
+                    }
+                    if d >= 10 && *mv != prev_mv {
+                        flip_flops += 1;
+                        pos_flips += 1;
+                    }
+                }
+            }
+            prev_d = Some(d);
+            prev_cp = *cp;
+            prev_mv = mv.clone();
+        }
+
+        let abs_final = last_cp.abs() as f64;
+        overall_abs_sum += abs_final;
+        if pos.is_draw_or_equal {
+            equal_abs_sum += abs_final;
+            equal_count += 1;
+        }
+
+        if idx < 10 || pos_jumps > 0 || pos_flips >= 2 {
+            println!(
+                "\r  #{:02} [{:<14}] {:<28} | d{}={:+5}cp | jumps(>45)={} flips(d10+)={}",
+                idx + 1,
+                pos.category,
+                pos.label,
+                max_depth,
+                last_cp,
+                pos_jumps,
+                pos_flips
+            );
+        }
+    }
+    print!("\r{:85}\r", "");
+    let _ = std::io::stdout().flush();
+
+    let mean_vol = if delta_count > 0 {
+        total_delta / delta_count as f64
+    } else {
+        0.0
+    };
+    let eq_bias = if equal_count > 0 {
+        equal_abs_sum / equal_count as f64
+    } else {
+        0.0
+    };
+    let overall_abs = if !positions.is_empty() {
+        overall_abs_sum / positions.len() as f64
+    } else {
+        0.0
+    };
+
+    StabilityReport {
+        engine_label: format!("{} ({})", eng.name, engine_path),
+        mean_volatility_cp: mean_vol,
+        large_jumps,
+        flip_flops,
+        equal_draw_bias_cp: eq_bias,
+        overall_abs_cp: overall_abs,
+        elapsed_s: t0.elapsed().as_secs_f64(),
+    }
+}
+
+fn run_stability(
+    eng1: &str,
+    max_depth: u8,
+    suite_path: &str,
+    eng2: Option<&str>,
+    eng3: Option<&str>,
+) {
+    let positions = load_stability_suite(suite_path);
+    assert!(!positions.is_empty(), "stability suite is empty");
+
+    let mut reports = Vec::new();
+    reports.push(eval_stability_engine(eng1, max_depth, &positions));
+    if let Some(e2) = eng2 {
+        reports.push(eval_stability_engine(e2, max_depth, &positions));
+    }
+    if let Some(e3) = eng3 {
+        reports.push(eval_stability_engine(e3, max_depth, &positions));
+    }
+
+    println!("\n=== Stability Summary (d6..d{}, {} positions) ===", max_depth, positions.len());
+    println!(
+        "{:<36} | {:>10} | {:>11} | {:>10} | {:>12} | {:>11} | {:>7}",
+        "Engine", "MeanVol", "Jumps(>45)", "FlipFlops", "DrawBias|cp|", "AllMean|cp|", "Time(s)"
+    );
+    println!("{}", "-".repeat(112));
+    for r in &reports {
+        let name = if r.engine_label.len() > 36 {
+            &r.engine_label[..36]
+        } else {
+            &r.engine_label
+        };
+        println!(
+            "{:<36} | {:>8.2}cp | {:>11} | {:>10} | {:>10.1}cp | {:>9.1}cp | {:>6.1}s",
+            name,
+            r.mean_volatility_cp,
+            r.large_jumps,
+            r.flip_flops,
+            r.equal_draw_bias_cp,
+            r.overall_abs_cp,
+            r.elapsed_s
+        );
+    }
+
+    if reports.len() >= 2 {
+        let base = &reports[1];
+        let cand = &reports[0];
+        println!("\n--- Side-by-Side Delta (Candidate vs Baseline) ---");
+        println!(
+            "  Mean Eval Volatility : {:+.2} cp (lower is more stable)",
+            cand.mean_volatility_cp - base.mean_volatility_cp
+        );
+        println!(
+            "  Large Jumps (>45 cp) : {:+} (lower is smoother)",
+            cand.large_jumps as isize - base.large_jumps as isize
+        );
+        println!(
+            "  Flip-Flops (d10+)    : {:+} (lower is steadier)",
+            cand.flip_flops as isize - base.flip_flops as isize
+        );
+        println!(
+            "  Equal/Draw Bias      : {:+.1} cp (closer to 0 is better)",
+            cand.equal_draw_bias_cp - base.equal_draw_bias_cp
+        );
+    }
+}
+
+#[derive(Clone, Debug)]
+struct GmPos {
+    fen: String,
+    expected_uci: Vec<String>,
+    category: String,
+}
+
+#[derive(Clone, Debug, Default)]
+struct GmCatStats {
+    total: usize,
+    top1: usize,
+    top3: usize,
+    cp_dev_sum: f64,
+    cp_dev_count: usize,
+}
+
+#[derive(Clone, Debug)]
+struct GmSummary {
+    label: String,
+    total: usize,
+    top1: usize,
+    top3: usize,
+    mean_cp_dev: f64,
+    elapsed_s: f64,
+}
+
+fn move_to_uci_str(mv: Move) -> String {
+    let mut s = format!("{}{}", square_to_uci(mv.from_sq()), square_to_uci(mv.to_sq()));
+    if let Some(promo) = mv.promo_piece() {
+        s.push(match promo {
+            Piece::Queen => 'q',
+            Piece::Rook => 'r',
+            Piece::Bishop => 'b',
+            Piece::Knight => 'n',
+            _ => 'q',
+        });
+    }
+    s
+}
+
+fn strip_san_decorators(s: &str) -> String {
+    s.trim_end_matches(|c| matches!(c, '+' | '#' | '!' | '?'))
+        .to_string()
+}
+
+fn san_to_move(board: &mut Board, token: &str) -> Option<Move> {
+    let target = strip_san_decorators(token);
+    if target.is_empty() {
+        return None;
+    }
+    let legal = generate_legal_moves(board);
+    for mv in legal {
+        let san = strip_san_decorators(&move_to_san(board, mv));
+        if san == target {
+            return Some(mv);
+        }
+    }
+    None
+}
+
+fn load_gm_epd(path: &str) -> Vec<GmPos> {
+    let content = fs::read_to_string(path).expect("failed to read gm_studio EPD file");
+    let mut out = Vec::new();
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.split('|').map(|s| s.trim()).collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        let fen = parts[0].to_string();
+        let mut board = match Board::from_fen(&fen) {
+            Ok(b) => b,
+            Err(_) => continue,
+        };
+        let mut expected_uci = Vec::new();
+        for tok in parts[1].split_whitespace() {
+            if tok.len() >= 4
+                && tok.as_bytes()[0].is_ascii_lowercase()
+                && tok.as_bytes()[1].is_ascii_digit()
+                && tok.as_bytes()[2].is_ascii_lowercase()
+                && tok.as_bytes()[3].is_ascii_digit()
+            {
+                expected_uci.push(tok.to_lowercase());
+            } else if let Some(mv) = san_to_move(&mut board, tok) {
+                expected_uci.push(move_to_uci_str(mv));
+            }
+        }
+        if expected_uci.is_empty() {
+            continue;
+        }
+        let category = if parts.len() >= 3 && !parts[2].is_empty() {
+            parts[2].to_string()
+        } else {
+            "GM".to_string()
+        };
+        out.push(GmPos {
+            fen,
+            expected_uci,
+            category,
+        });
+    }
+    out
+}
+
+fn clean_pgn_movetext(raw: &str) -> Vec<String> {
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut brace_depth = 0usize;
+    let mut paren_depth = 0usize;
+    for ch in raw.chars() {
+        match ch {
+            '{' => brace_depth += 1,
+            '}' => brace_depth = brace_depth.saturating_sub(1),
+            '(' if brace_depth == 0 => paren_depth += 1,
+            ')' if brace_depth == 0 => paren_depth = paren_depth.saturating_sub(1),
+            _ if brace_depth == 0 && paren_depth == 0 => cleaned.push(ch),
+            _ => {}
+        }
+    }
+    cleaned
+        .split_whitespace()
+        .filter(|tok| {
+            !tok.is_empty()
+                && !tok.starts_with('$')
+                && !tok.ends_with('.')
+                && !matches!(*tok, "1-0" | "0-1" | "1/2-1/2" | "*")
+        })
+        .map(|s| s.to_string())
+        .collect()
+}
+
+fn load_gm_twic_pgn(path_or_twic: &str, max_positions: usize) -> Vec<GmPos> {
+    let files: Vec<String> = if path_or_twic.eq_ignore_ascii_case("twic") {
+        (1669..=1674)
+            .map(|n| format!("data/twic{n}.pgn"))
+            .filter(|p| std::path::Path::new(p).exists())
+            .collect()
+    } else {
+        vec![path_or_twic.to_string()]
+    };
+
+    let mut positions = Vec::new();
+    for file_path in files {
+        let Ok(content) = fs::read_to_string(&file_path) else {
+            continue;
+        };
+        let mut white_elo = 0u32;
+        let mut black_elo = 0u32;
+        let mut start_fen: Option<String> = None;
+        let mut movetext = String::new();
+        let mut in_moves = false;
+
+        let process_game = |w_elo: u32,
+                            b_elo: u32,
+                            s_fen: &Option<String>,
+                            mtxt: &str,
+                            out: &mut Vec<GmPos>| {
+            if w_elo < 2700 || b_elo < 2700 || mtxt.trim().is_empty() {
+                return;
+            }
+            let mut board = match s_fen {
+                Some(f) => match Board::from_fen(f) {
+                    Ok(b) => b,
+                    Err(_) => return,
+                },
+                None => Board::startpos(),
+            };
+            let tokens = clean_pgn_movetext(mtxt);
+            for (ply, tok) in tokens.iter().enumerate() {
+                if out.len() >= max_positions {
+                    break;
+                }
+                let fullmove = (ply / 2) + 1;
+                if fullmove > 45 {
+                    break;
+                }
+                // Strip leading move number if attached like "12.Nf3"
+                let san_tok = tok.rsplit('.').next().unwrap_or(tok);
+                let Some(mv) = san_to_move(&mut board, san_tok) else {
+                    break;
+                };
+                if (12..=45).contains(&fullmove) && ply % 7 == 0 {
+                    let fen = board.to_fen();
+                    let phase_est = board.phase;
+                    let cat = if phase_est <= 8 {
+                        "TWIC-2700+ Endgame".to_string()
+                    } else {
+                        "TWIC-2700+ Middlegame".to_string()
+                    };
+                    out.push(GmPos {
+                        fen,
+                        expected_uci: vec![move_to_uci_str(mv)],
+                        category: cat,
+                    });
+                }
+                if board.make_move(mv).is_none() {
+                    break;
+                }
+            }
+        };
+
+        for raw in content.lines() {
+            let line = raw.trim();
+            if line.starts_with('[') && line.ends_with(']') {
+                if in_moves {
+                    process_game(white_elo, black_elo, &start_fen, &movetext, &mut positions);
+                    if positions.len() >= max_positions {
+                        break;
+                    }
+                    white_elo = 0;
+                    black_elo = 0;
+                    start_fen = None;
+                    movetext.clear();
+                    in_moves = false;
+                }
+                if let Some(v) = extract_quoted_tag(line, "WhiteElo ") {
+                    white_elo = v.parse().unwrap_or(0);
+                } else if let Some(v) = extract_quoted_tag(line, "BlackElo ") {
+                    black_elo = v.parse().unwrap_or(0);
+                } else if let Some(v) = extract_quoted_tag(line, "FEN ") {
+                    start_fen = Some(v.to_string());
+                }
+            } else if !line.is_empty() {
+                in_moves = true;
+                movetext.push(' ');
+                movetext.push_str(line);
+            }
+        }
+        if in_moves && positions.len() < max_positions {
+            process_game(white_elo, black_elo, &start_fen, &movetext, &mut positions);
+        }
+        if positions.len() >= max_positions {
+            break;
+        }
+    }
+    positions
+}
+
+fn eval_gm_engine(
+    engine_path: &str,
+    movetime_ms: u64,
+    positions: &[GmPos],
+    human_mode: bool,
+) -> GmSummary {
+    let mut eng = UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
+    eng.set_option("MultiPV", "3").expect("failed to set MultiPV 3");
+    if human_mode {
+        let _ = eng.set_option("HumanMode", "true");
+    } else {
+        let _ = eng.set_option("HumanMode", "false");
+    }
+
+    let mode_tag = if human_mode { "HumanMode=true" } else { "Objective" };
+    let label = format!("{} [{}]", eng.name, mode_tag);
+    println!(
+        "\n--- GM-Match: {label} ({movetime_ms} ms/pos, {} positions) ---",
+        positions.len()
+    );
+
+    let t0 = Instant::now();
+    let mut cats: BTreeMap<String, GmCatStats> = BTreeMap::new();
+    let mut total_top1 = 0usize;
+    let mut total_top3 = 0usize;
+    let mut total_cp_dev = 0.0f64;
+    let mut total_cp_cnt = 0usize;
+
+    for pos in positions {
+        eng.new_game().expect("new_game failed");
+        let (bestmove, infos) = eng
+            .go_collect(&pos.fen, &format!("go movetime {movetime_ms}"))
+            .expect("go_collect failed");
+
+        let max_d = infos.iter().map(|i| i.depth).max().unwrap_or(0);
+        let mut pvs: [Option<(i32, String)>; 3] = [None, None, None];
+        for info in infos {
+            if info.depth == max_d && (1..=3).contains(&info.multipv) {
+                pvs[info.multipv - 1] = Some((info.score_cp, info.pv_move));
+            }
+        }
+
+        let top1_hit = pos.expected_uci.contains(&bestmove);
+        let mut top3_hit = top1_hit;
+        let mut gm_cp: Option<i32> = None;
+        for slot in pvs.iter().flatten() {
+            if pos.expected_uci.contains(&slot.1) {
+                top3_hit = true;
+                if gm_cp.is_none() {
+                    gm_cp = Some(slot.0);
+                }
+            }
+        }
+        let best_cp = pvs
+            .iter()
+            .flatten()
+            .find(|(_, m)| *m == bestmove)
+            .map(|(cp, _)| *cp)
+            .or_else(|| pvs[0].as_ref().map(|(cp, _)| *cp));
+
+        let entry = cats.entry(pos.category.clone()).or_default();
+        entry.total += 1;
+        if top1_hit {
+            entry.top1 += 1;
+            total_top1 += 1;
+        }
+        if top3_hit {
+            entry.top3 += 1;
+            total_top3 += 1;
+        }
+        if let (Some(b_cp), Some(g_cp)) = (best_cp, gm_cp) {
+            let dev = (b_cp - g_cp).abs() as f64;
+            entry.cp_dev_sum += dev;
+            entry.cp_dev_count += 1;
+            total_cp_dev += dev;
+            total_cp_cnt += 1;
+        }
+    }
+
+    println!(
+        "  {:<26} | {:>5} | {:>12} | {:>12} | {:>12}",
+        "Category", "Pos", "Top-1 Match", "Top-3 Match", "Top3 CP-Dev"
+    );
+    println!("  {}", "-".repeat(76));
+    for (cat, st) in &cats {
+        let p1 = st.top1 as f64 * 100.0 / st.total.max(1) as f64;
+        let p3 = st.top3 as f64 * 100.0 / st.total.max(1) as f64;
+        let dev = if st.cp_dev_count > 0 {
+            st.cp_dev_sum / st.cp_dev_count as f64
+        } else {
+            0.0
+        };
+        println!(
+            "  {:<26} | {:>5} | {:>4}/{:<4} ({:>4.1}%) | {:>4}/{:<4} ({:>4.1}%) | {:>9.1} cp",
+            cat, st.total, st.top1, st.total, p1, st.top3, st.total, p3, dev
+        );
+    }
+
+    let n = positions.len().max(1);
+    let mean_dev = if total_cp_cnt > 0 {
+        total_cp_dev / total_cp_cnt as f64
+    } else {
+        0.0
+    };
+    println!(
+        "  TOTAL [{label}]: Top-1 {}/{} ({:.1}%), Top-3 {}/{} ({:.1}%), Mean Top3 CP-Dev {:.1} cp in {:.1}s",
+        total_top1,
+        positions.len(),
+        total_top1 as f64 * 100.0 / n as f64,
+        total_top3,
+        positions.len(),
+        total_top3 as f64 * 100.0 / n as f64,
+        mean_dev,
+        t0.elapsed().as_secs_f64()
+    );
+
+    GmSummary {
+        label,
+        total: positions.len(),
+        top1: total_top1,
+        top3: total_top3,
+        mean_cp_dev: mean_dev,
+        elapsed_s: t0.elapsed().as_secs_f64(),
+    }
+}
+
+fn run_gm_match(
+    engine_path: &str,
+    movetime_ms: u64,
+    suite_or_pgn: &str,
+    baseline_path: Option<&str>,
+    mode: &str,
+) {
+    let positions = if suite_or_pgn.eq_ignore_ascii_case("twic")
+        || suite_or_pgn.to_lowercase().ends_with(".pgn")
+    {
+        load_gm_twic_pgn(suite_or_pgn, 100)
+    } else {
+        load_gm_epd(suite_or_pgn)
+    };
+    assert!(!positions.is_empty(), "GM suite/PGN produced 0 positions");
+
+    let run_obj = !mode.eq_ignore_ascii_case("human");
+    let run_hum = !mode.eq_ignore_ascii_case("objective");
+
+    let mut summaries = Vec::new();
+    if run_obj {
+        summaries.push(eval_gm_engine(engine_path, movetime_ms, &positions, false));
+    }
+    if run_hum {
+        summaries.push(eval_gm_engine(engine_path, movetime_ms, &positions, true));
+    }
+    if let Some(base) = baseline_path {
+        if run_obj {
+            summaries.push(eval_gm_engine(base, movetime_ms, &positions, false));
+        }
+        if run_hum {
+            summaries.push(eval_gm_engine(base, movetime_ms, &positions, true));
+        }
+    }
+
+    println!("\n=== GM-Match Overall Summary ({} positions @ {} ms) ===", positions.len(), movetime_ms);
+    for s in &summaries {
+        let n = s.total.max(1) as f64;
+        println!(
+            "  {:<42} | Top-1 {:>5.1}% ({}/{}) | Top-3 {:>5.1}% ({}/{}) | CP-Dev {:>5.1} cp | {:.1}s",
+            s.label,
+            s.top1 as f64 * 100.0 / n,
+            s.top1,
+            s.total,
+            s.top3 as f64 * 100.0 / n,
+            s.top3,
+            s.total,
+            s.mean_cp_dev,
+            s.elapsed_s
+        );
+    }
+}
+
 fn main() {
     shamata::attacks::init_attacks();
     let args: Vec<String> = std::env::args().collect();
@@ -1220,6 +1993,43 @@ fn main() {
                 .unwrap_or("tools/tactics.epd");
             run_tactics(engine, movetime, suite);
         }
+        Some("stability") => {
+            let engine = args
+                .get(2)
+                .map(String::as_str)
+                .unwrap_or("target/release/shamata.exe");
+            let max_depth: u8 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(18).max(6);
+            let suite = args
+                .get(4)
+                .map(String::as_str)
+                .unwrap_or("tools/stability.epd");
+            let eng2 = args.get(5).map(String::as_str);
+            let eng3 = args.get(6).map(String::as_str);
+            run_stability(engine, max_depth, suite, eng2, eng3);
+        }
+        Some("gm-match") => {
+            let engine = args
+                .get(2)
+                .map(String::as_str)
+                .unwrap_or("target/release/shamata.exe");
+            let movetime: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(250);
+            let suite = args
+                .get(4)
+                .map(String::as_str)
+                .unwrap_or("tools/gm_studio.epd");
+            let arg5 = args.get(5).map(String::as_str);
+            let (baseline, mode) = match arg5 {
+                Some(m) if matches!(m.to_lowercase().as_str(), "human" | "objective" | "both") => {
+                    (None, m)
+                }
+                Some(b) => (
+                    Some(b),
+                    args.get(6).map(String::as_str).unwrap_or("both"),
+                ),
+                None => (None, "both"),
+            };
+            run_gm_match(engine, movetime, suite, baseline, mode);
+        }
         Some("match") => {
             let eng_a = args
                 .get(2)
@@ -1243,6 +2053,13 @@ fn main() {
                 .map(String::as_str)
                 .unwrap_or("tools/openings.epd");
             let concurrency: usize = args.get(11).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let human_a: bool = args
+                .get(12)
+                .map(|s| {
+                    let l = s.to_lowercase();
+                    l == "human" || l == "true" || l == "humanmode=true"
+                })
+                .unwrap_or(false);
             run_match(
                 eng_a,
                 eng_b,
@@ -1255,6 +2072,7 @@ fn main() {
                 book_a,
                 concurrency,
                 None,
+                human_a,
             );
         }
         Some("sprt") => {
@@ -1276,6 +2094,13 @@ fn main() {
                 .get(10)
                 .map(String::as_str)
                 .unwrap_or("tools/openings.epd");
+            let human_a: bool = args
+                .get(11)
+                .map(|s| {
+                    let l = s.to_lowercase();
+                    l == "human" || l == "true" || l == "humanmode=true"
+                })
+                .unwrap_or(false);
             let sprt = SprtConfig {
                 elo0,
                 elo1,
@@ -1294,6 +2119,7 @@ fn main() {
                 false,
                 concurrency,
                 Some(sprt),
+                human_a,
             );
         }
         Some("tune") => {
@@ -1307,10 +2133,119 @@ fn main() {
         }
         _ => {
             println!("Usage:");
+            println!("  shamata_arena stability <engine> [max_depth] [suite_path] [baseline_engine] [third_engine]");
+            println!("  shamata_arena gm-match <engine> [movetime_ms] [suite_or_pgn|twic] [baseline|mode] [objective|human|both]");
             println!("  shamata_arena tactics <engine> [movetime_ms] [suite_path]");
-            println!("  shamata_arena match <engine_a> <engine_b> [games] [base_ms] [inc_ms] [elo_b] [threads_a] [book_a] [openings_path] [concurrency]");
-            println!("  shamata_arena sprt <engine_a> <engine_b> [elo0] [elo1] [max_games] [base_ms] [inc_ms] [concurrency] [openings_path]");
+            println!("  shamata_arena sts <engine> [movetime_ms] [max_per_theme] [suite_path]");
+            println!("  shamata_arena match <engine_a> <engine_b> [games] [base_ms] [inc_ms] [elo_b] [threads_a] [book_a] [openings_path] [concurrency] [human]");
+            println!("  shamata_arena sprt <engine_a> <engine_b> [elo0] [elo1] [max_games] [base_ms] [inc_ms] [concurrency] [openings_path] [human]");
             println!("  shamata_arena tune [selfplay_games] [epochs] [openings_path]");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_uci_info_extracts_multipv_cp_and_mate() {
+        let info = parse_uci_info("info depth 14 seldepth 20 multipv 2 score cp -45 nodes 12345 pv e2e4 e7e5")
+            .expect("should parse cp line");
+        assert_eq!(info.depth, 14);
+        assert_eq!(info.multipv, 2);
+        assert_eq!(info.score_cp, -45);
+        assert_eq!(info.pv_move, "e2e4");
+
+        let mate = parse_uci_info("info depth 10 multipv 1 score mate 3 pv d1d8")
+            .expect("should parse mate line");
+        assert_eq!(mate.score_cp, 29970);
+        assert_eq!(mate.pv_move, "d1d8");
+
+        assert!(parse_uci_info("info depth 10 score cp 20 upperbound pv e2e4").is_none());
+    }
+
+    fn validate_legal_fen(suite: &str, fen: &str, errs: &mut Vec<String>) -> Option<Vec<String>> {
+        match Board::from_fen(fen) {
+            Ok(mut b) => {
+                let wk = b.pieces[Color::White as usize][Piece::King as usize].count_ones();
+                let bk = b.pieces[Color::Black as usize][Piece::King as usize].count_ones();
+                if wk != 1 || bk != 1 {
+                    errs.push(format!("Invalid king count (W={wk}, B={bk}) in {suite} FEN '{fen}'"));
+                    return None;
+                }
+                let pawns = b.pieces[Color::White as usize][Piece::Pawn as usize]
+                    | b.pieces[Color::Black as usize][Piece::Pawn as usize];
+                if pawns & 0xFF00_0000_0000_00FF != 0 {
+                    errs.push(format!("Pawn on rank 1 or 8 in {suite} FEN '{fen}'"));
+                }
+                if b.in_check(b.side.opposite()) {
+                    errs.push(format!("Opponent already in check in {suite} FEN '{fen}'"));
+                }
+                let legal: Vec<String> = generate_legal_moves(&mut b).into_iter().map(move_to_uci_str).collect();
+                if legal.is_empty() {
+                    errs.push(format!("No legal moves in {suite} FEN '{fen}'"));
+                }
+                Some(legal)
+            }
+            Err(e) => {
+                errs.push(format!("Invalid {suite} FEN '{fen}': {e}"));
+                None
+            }
+        }
+    }
+
+    #[test]
+    fn benchmark_suites_have_valid_fens_and_legal_moves() {
+        shamata::attacks::init_attacks();
+
+        let mut errs = Vec::new();
+
+        let stab = load_stability_suite("tools/stability.epd");
+        if stab.len() < 60 {
+            errs.push(format!("expected >= 60 stability positions, got {}", stab.len()));
+        }
+        for p in &stab {
+            validate_legal_fen("stability", &p.fen, &mut errs);
+        }
+
+        let gm = load_gm_epd("tools/gm_studio.epd");
+        if gm.len() < 50 {
+            errs.push(format!("expected >= 50 gm_studio positions, got {}", gm.len()));
+        }
+        for p in &gm {
+            if let Some(legal) = validate_legal_fen("gm", &p.fen, &mut errs) {
+                for m in &p.expected_uci {
+                    if !legal.contains(m) {
+                        errs.push(format!("Illegal gm move '{m}' in FEN '{}'", p.fen));
+                    }
+                }
+            }
+        }
+
+        let tactics_raw = fs::read_to_string("tools/tactics.epd").expect("read tactics.epd");
+        let mut t_count = 0usize;
+        for line in tactics_raw.lines() {
+            let t = line.trim();
+            if t.is_empty() || t.starts_with('#') {
+                continue;
+            }
+            let parts: Vec<&str> = t.split('|').map(|s| s.trim()).collect();
+            if parts.len() < 3 {
+                continue;
+            }
+            if let Some(legal) = validate_legal_fen("tactics", parts[0], &mut errs) {
+                for m in parts[1].split_whitespace() {
+                    if !legal.contains(&m.to_string()) {
+                        errs.push(format!("Illegal tactics move '{m}' in FEN '{}'", parts[0]));
+                    }
+                }
+            }
+            t_count += 1;
+        }
+        if t_count < 115 {
+            errs.push(format!("expected >= 115 tactics positions, got {t_count}"));
+        }
+        assert!(errs.is_empty(), "Suite validation errors:\n{}", errs.join("\n"));
     }
 }

@@ -211,6 +211,13 @@ impl Board {
 
     #[inline(always)]
     pub fn remove_piece(&mut self, color: Color, piece: Piece, sq: u8) {
+        debug_assert!(
+            piece != Piece::King,
+            "attempting to remove {:?} King at sq {} (fen={})",
+            color,
+            sq,
+            self.to_fen()
+        );
         let c = color.index();
         let p = piece.index();
         let b = bit(sq);
@@ -360,8 +367,24 @@ impl Board {
         let (moved_color, moved_piece) = self.mailbox[from as usize].expect("piece at from_sq");
         debug_assert_eq!(moved_color, us);
 
+        let cap_piece = if mv.is_capture() && flag != Move::FLAG_EP_CAPTURE {
+            let (_, p) = self.mailbox[to as usize].expect("captured piece at to_sq");
+            if p == Piece::King {
+                return None;
+            }
+            Some(p)
+        } else {
+            None
+        };
+        if flag == Move::FLAG_EP_CAPTURE {
+            let cap_sq = if us == Color::White { to - 8 } else { to + 8 };
+            if self.mailbox[cap_sq as usize] != Some((them, Piece::Pawn)) {
+                return None;
+            }
+        }
+
         let mut undo = UndoInfo {
-            captured: None,
+            captured: cap_piece,
             castling: self.castling,
             ep_square: self.ep_square,
             halfmove: self.halfmove,
@@ -381,10 +404,8 @@ impl Board {
             self.halfmove + 1
         };
 
-        if mv.is_capture() && flag != Move::FLAG_EP_CAPTURE {
-            let (_, cap_piece) = self.mailbox[to as usize].expect("captured piece at to_sq");
-            undo.captured = Some(cap_piece);
-            self.remove_piece(them, cap_piece, to);
+        if let Some(cap) = cap_piece {
+            self.remove_piece(them, cap, to);
         }
 
         match flag {

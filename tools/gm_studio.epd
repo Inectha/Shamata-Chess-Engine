@@ -1,0 +1,62 @@
+# Shamata v0.18 GM Studio Suite (50 positions)
+# Format: <FEN> | <GM UCI/SAN move(s)> | <Category> | <Description>
+
+# --- Prophylaxis (10) ---
+r1bq1rk1/1pp1bppp/p1np1n2/4p3/B3P3/3P1N1P/PPP2PP1/RNBQR1K1 w - - 1 9 | c2c3 a4b3 | Prophylaxis | Ruy Lopez c3/Bb3 before d4
+r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 6 8 | d4c5 h2h3 | Prophylaxis | Prevent Bg4 / control e4
+r2q1rk1/1b1nbppp/p2ppn2/1p4B1/3NP3/2N2Q2/PPP2PPP/2KR1B1R w - - 2 11 | a2a3 f1d3 | Prophylaxis | Prevent b4 / consolidate
+r1bq1rk1/pp1n1ppp/2pbpn2/3p4/2PP4/2N1PN2/PPQ1BPPP/R1B2RK1 w - - 4 8 | b2b3 e3e4 h2h3 | Prophylaxis | QGD Carlsbad control
+r2q1rk1/pb1nbppp/1p2pn2/2pp4/2PP4/1PN1PN2/PB2BPPP/R2Q1RK1 w - - 4 9 | c4d5 a1c1 | Prophylaxis | Hedgehog/QID central control
+r1bq1rk1/pp2ppbp/2np1np1/2p5/2PPP3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 2 8 | d4d5 c1e3 | Prophylaxis | KID Mar del Plata space
+r1b1qrk1/pp1n1pbp/2pp1np1/4p3/2PPP3/2N1BP2/PP1QN1PP/2KR1B1R w - - 2 10 | g2g4 c1b1 | Prophylaxis | Samisch Kb1 prophylaxis
+r1bq1rk1/1p2bppp/p1nppn2/8/3NP3/2N1B3/PPPQBPPP/2KR3R w - - 2 10 | f2f4 g2g4 c1b1 | Prophylaxis | English Attack Kb1/f4
+r1bqk2r/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 w kq - 4 7 | b2b3 d1c2 | Prophylaxis | QGD b3 prophylaxis
+r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 2 8 | a2a3 c4d5 | Prophylaxis | Nimzo/QGD a3 before b4
+
+# --- Pressure / Keep Tension (10) ---
+r1bq1rk1/ppp2ppp/2n1pn2/3p4/1bPP4/2NBPN2/PP3PPP/R1BQK2R w KQ - 2 7 | e1g1 c4d5 | Pressure | Keep center tension
+r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 w - - 0 7 | c4b3 f1e1 | Pressure | Italian preserve bishop
+r2q1rk1/pp1bbppp/2n1pn2/2pp4/3P4/2N1PN2/PP2BPPP/R1BQ1RK1 w - - 2 9 | d4c5 a2a3 | Pressure | Tarrasch IQP tension
+r1bqk2r/1pp2ppp/p1np1n2/2b1p3/4P3/2NP1N2/PPP1BPPP/R1BQ1RK1 w kq - 0 7 | c1e3 c3a4 | Pressure | Anti-Marshall piece play
+r2q1rk1/ppp1bppp/2n1bn2/3pp3/4P3/1NNP4/PPP1BPPP/R1BQ1RK1 w - - 2 8 | f2f4 e4d5 | Pressure | Boleslavsky/Sicilian f4
+r1bq1rk1/pp1n1ppp/2p1pn2/3p4/2PP4/2N1PN2/PP3PPP/R1BQKB1R w KQ - 0 7 | f1d3 d1c2 | Pressure | QGD Semi-Slav pressure
+r2q1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2P1PN2/PP1N1PPP/R2QKB1R w KQ - 2 8 | f1d3 f3e5 | Pressure | London/Slav e5 outpost
+r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPPQ2PP/R3KB1R w KQ - 1 8 | e1c1 f1c4 | Pressure | Dragon O-O-O attack
+r1bqk2r/pp3ppp/2n1pn2/2bp4/2P5/2N1PN2/PP2BPPP/R1BQ1RK1 w kq - 0 8 | c4d5 a2a3 | Pressure | IQP central tension
+r2q1rk1/1pp1bppp/p1np1n2/4p3/4P3/1NNP1P2/PPP1B1PP/R1BQ1RK1 w - - 0 9 | f3f4 c1e3 | Pressure | Closed Sicilian f4 break
+
+# --- Practical Sacrifice (10) ---
+r1bq1rk1/pppn1ppp/4pn2/3p4/1bPP4/2NBPN2/PP3PPP/R1BQK2R w KQ - 4 8 | c4d5 a2a3 | PracticalSacrifice | Nimzo bishop pair vs structure
+r2q1rk1/pp2bppp/2n1pn2/2pp2B1/3P4/2NBPN2/PP3PPP/R2QK2R w KQ - 4 9 | e1g1 a2a3 | PracticalSacrifice | QGD IQP kingside attack
+r1bq1rk1/pp1n1pbp/2pp1np1/4p3/2PPP3/2N1BP2/PP1QN1PP/R3KB1R w KQ - 2 9 | e1c1 d4d5 | PracticalSacrifice | KID c5/d5 pawn sac
+r1bq1rk1/2p2ppp/p1np1n2/1pb1p3/4P3/1BPP1N2/PP1N1PPP/R1BQR1K1 w - - 2 10 | d2f1 a2a4 | PracticalSacrifice | Ruy Lopez b4/a4 break
+r2q1rk1/1p1nbppp/p2ppn2/8/3NP3/2N1B3/PPPQBPPP/R3K2R w KQ - 2 10 | e1c1 f2f4 | PracticalSacrifice | Najdorf f4/g4 storm
+r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 4 5 | d2d4 b2b4 | PracticalSacrifice | Italian d4 / Evans gambit
+r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PPQ2PPP/R1B1KB1R w KQ - 2 8 | f1d3 b2b3 | PracticalSacrifice | Semi-Slav Meran tension
+r1b1k2r/pp1n1ppp/2pbpn2/q2p4/2PP4/2N1PN2/PPQ1BPPP/R1B1K2R w KQkq - 4 8 | c1d2 e1g1 | PracticalSacrifice | QGD Cambridge Springs
+r2qk2r/pp1nbppp/2p1pn2/3p2B1/3PP3/2N5/PPPN1PPP/R2QKB1R w KQkq - 2 8 | e4e5 f1d3 | PracticalSacrifice | French Classical e5 push
+r1bq1rk1/ppp1bppp/2n2n2/3pp3/4P3/1NNP4/PPP1BPPP/R1BQ1RK1 w - - 0 8 | e4d5 f2f4 | PracticalSacrifice | Open Sicilian center play
+
+# --- Blockade & Outpost (10) ---
+2r2rk1/1p1qbppp/p2p1n2/n1pPp3/4P3/1PN2N2/PBQ1BPPP/2RR2K1 w - - 0 15 | f3h4 f3d2 | Blockade | Dark square blockade
+r2q1rk1/1p1bbppp/p1n1pn2/3p4/3P4/1PN1PN2/PB1QBPPP/2RR2K1 w - - 0 13 | f3e5 c3a4 | Blockade | Pillsbury e5 outpost
+2r1r1k1/1p1qbppp/p2p1n2/3Pp3/1P2P3/2N2N2/P1Q1BPPP/2RR2K1 w - - 0 16 | f3d2 c2b3 | Blockade | Queenside c4/b5 control
+r1b2rk1/2q1bppp/p2ppn2/1p6/3NP3/2N1B3/PPPQBPPP/2KR3R w - - 0 13 | a2a3 f2f3 | Blockade | Maroczy / Scheveningen control
+2r2rk1/pb2bppp/1p2pn2/2pp4/3P4/1PN1PN2/PBQ1BPPP/2RR2K1 w - - 0 13 | d4c5 f3e5 | Blockade | Hanging pawns blockade
+r2q1rk1/pp2bppp/2n1pn2/3p4/3P4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 0 10 | f3e5 c1d2 | Blockade | Carlsbad e5 Knight outpost
+2r1r1k1/pp1n1ppp/2pbpn2/3p4/2PP4/2N1PN2/PPQ1BPPP/2RR2K1 w - - 0 12 | c4c5 e3e4 | Blockade | Minority attack prep
+r1bq1rk1/1p3pbp/p1np1np1/2pPp3/4P3/2N1BP2/PP1QN1PP/2KR1B1R w - - 0 11 | g2g4 e2g3 | Blockade | KID kingside blockade
+2r2rk1/1p2bppp/p1n1pn2/q2p4/3P4/P1N1PN2/1PQ1BPPP/2RR2K1 w - - 0 13 | b2b4 f3e5 | Blockade | QGD queenside clamp
+r2q1rk1/1pp1bppp/p1np1n2/4p3/4P3/1NNP1P2/PPP1B1PP/R1BQ1RK1 w - - 0 9 | c1e3 d3d4 | Blockade | d5 hole control
+
+# --- Endgame Technique (10) ---
+8/5pk1/6p1/3b3p/7P/4B1P1/5P2/6K1 w - - 0 40 | g1f1 e3d4 | EndgameTechnique | OCB King centralization
+8/5pk1/6p1/7p/7P/6P1/4RPK1/3r4 w - - 0 45 | e2e7 e2a2 | EndgameTechnique | Rook 7th rank activity
+1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1 | e1e4 e1d1 | EndgameTechnique | Lucena bridge building
+7R/8/8/8/8/4k3/r3p3/4K3 w - - 0 1 | h8h3 | EndgameTechnique | Philidor rook check
+8/3k4/8/3P4/3K4/8/8/8 w - - 0 50 | d4e5 d4c5 | EndgameTechnique | Pawn endgame opposition
+8/8/4kpp1/3p3p/3P3P/4KPP1/8/8 w - - 0 45 | e3f4 e3d3 | EndgameTechnique | Pawn endgame infiltration
+4k3/8/4K3/8/8/4B3/8/r3R3 w - - 0 60 | e1a1 e3f4 | EndgameTechnique | K+R+B vs K+R coordination
+8/5pk1/p5p1/1p1b4/8/1P2B1P1/P4P2/6K1 w - - 0 44 | e3d4 g1f1 | EndgameTechnique | OCB blockade on dark squares
+3r4/5pk1/6p1/3b3p/7P/4B1P1/5P2/3R2K1 w - - 0 38 | d1d5 d1a1 | EndgameTechnique | Rook+OCB simplification
+8/4rpk1/6p1/7p/7P/5PP1/4R1K1/8 w - - 0 46 | e2e7 g2f2 | EndgameTechnique | Activate king in rook endgame

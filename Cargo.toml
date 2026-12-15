@@ -1,12 +1,25 @@
 [package]
 name = "shamata"
-version = "0.17.0"
+version = "0.18.0"
 edition = "2021"
 description = "Original UCI chess engine combining CCRL-grade search with human-like practicality and personality."
 
 [dependencies]
 shakmaty = "0.30"
 shakmaty-syzygy = "0.28"
+ureq = { version = "2.10", optional = true, default-features = false, features = ["native-tls", "json", "gzip"] }
+serde = { version = "1.0", optional = true, features = ["derive"] }
+serde_json = { version = "1.0", optional = true }
+toml = { version = "0.8", optional = true }
+
+[features]
+default = []
+lichess = ["dep:ureq", "dep:serde", "dep:serde_json", "dep:toml"]
+
+[[bin]]
+name = "shamata_lichess"
+path = "src/bin/shamata_lichess.rs"
+required-features = ["lichess"]
 
 [profile.release]
 opt-level = 3

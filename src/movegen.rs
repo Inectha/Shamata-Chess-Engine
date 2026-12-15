@@ -50,6 +50,9 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
     let them = us.opposite();
     let us_occ = board.occupied[us.index()];
     let them_occ = board.occupied[them.index()];
+    let them_king = board.pieces[them.index()][Piece::King.index()];
+    let them_targets = them_occ & !them_king;
+    let blocked = us_occ | them_king;
     let all_occ = board.all_occupied;
     let empty = !all_occ;
 
@@ -78,7 +81,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
             moves.push(Move::new(to - 16, to, Move::FLAG_DOUBLE_PAWN));
         }
 
-        let mut left_caps = ((pawns & NOT_FILE_A) << 7) & them_occ;
+        let mut left_caps = ((pawns & NOT_FILE_A) << 7) & them_targets;
         while left_caps != 0 {
             let to = pop_lsb(&mut left_caps);
             let from = to - 7;
@@ -92,7 +95,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
             }
         }
 
-        let mut right_caps = ((pawns & NOT_FILE_H) << 9) & them_occ;
+        let mut right_caps = ((pawns & NOT_FILE_H) << 9) & them_targets;
         while right_caps != 0 {
             let to = pop_lsb(&mut right_caps);
             let from = to - 9;
@@ -128,7 +131,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
             moves.push(Move::new(to + 16, to, Move::FLAG_DOUBLE_PAWN));
         }
 
-        let mut left_caps = ((pawns & NOT_FILE_A) >> 9) & them_occ;
+        let mut left_caps = ((pawns & NOT_FILE_A) >> 9) & them_targets;
         while left_caps != 0 {
             let to = pop_lsb(&mut left_caps);
             let from = to + 9;
@@ -142,7 +145,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
             }
         }
 
-        let mut right_caps = ((pawns & NOT_FILE_H) >> 7) & them_occ;
+        let mut right_caps = ((pawns & NOT_FILE_H) >> 7) & them_targets;
         while right_caps != 0 {
             let to = pop_lsb(&mut right_caps);
             let from = to + 7;
@@ -170,7 +173,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
     let mut knights = board.pieces[us.index()][Piece::Knight.index()];
     while knights != 0 {
         let from = pop_lsb(&mut knights);
-        push_attacks(from, KNIGHT_ATTACKS[from as usize] & !us_occ, them_occ, moves);
+        push_attacks(from, KNIGHT_ATTACKS[from as usize] & !blocked, them_occ, moves);
     }
 
     // 3. Bishops
@@ -179,7 +182,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
         let from = pop_lsb(&mut bishops);
         push_attacks(
             from,
-            bishop_attacks(from, all_occ) & !us_occ,
+            bishop_attacks(from, all_occ) & !blocked,
             them_occ,
             moves,
         );
@@ -189,7 +192,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
     let mut rooks = board.pieces[us.index()][Piece::Rook.index()];
     while rooks != 0 {
         let from = pop_lsb(&mut rooks);
-        push_attacks(from, rook_attacks(from, all_occ) & !us_occ, them_occ, moves);
+        push_attacks(from, rook_attacks(from, all_occ) & !blocked, them_occ, moves);
     }
 
     // 5. Queens
@@ -198,7 +201,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
         let from = pop_lsb(&mut queens);
         push_attacks(
             from,
-            queen_attacks(from, all_occ) & !us_occ,
+            queen_attacks(from, all_occ) & !blocked,
             them_occ,
             moves,
         );
@@ -206,7 +209,7 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
 
     // 6. King + Castling
     let k_sq = board.king_square(us);
-    push_attacks(k_sq, KING_ATTACKS[k_sq as usize] & !us_occ, them_occ, moves);
+    push_attacks(k_sq, KING_ATTACKS[k_sq as usize] & !blocked, them_occ, moves);
 
     if us == Color::White {
         if (board.castling & CASTLE_WK) != 0
@@ -277,7 +280,7 @@ pub fn generate_tactical(board: &Board, moves: &mut MoveList) {
     moves.clear();
     let us = board.side;
     let them = us.opposite();
-    let them_occ = board.occupied[them.index()];
+    let them_occ = board.occupied[them.index()] & !board.pieces[them.index()][Piece::King.index()];
     let all_occ = board.all_occupied;
     let empty = !all_occ;
 
@@ -397,7 +400,7 @@ pub fn generate_tactical_all(board: &Board, moves: &mut MoveList) {
     moves.clear();
     let us = board.side;
     let them = us.opposite();
-    let them_occ = board.occupied[them.index()];
+    let them_occ = board.occupied[them.index()] & !board.pieces[them.index()][Piece::King.index()];
     let all_occ = board.all_occupied;
     let empty = !all_occ;
 
@@ -705,6 +708,8 @@ pub fn is_pseudo_legal(board: &Board, mv: Move) -> bool {
                 }
             } else if mv.is_capture() {
                 (PAWN_ATTACKS[us.index()][from as usize] & bit(to)) != 0
+            } else if !mv.is_promotion() && flag != Move::FLAG_QUIET {
+                false
             } else if us == Color::White {
                 to == from + 8
             } else {
@@ -874,5 +879,34 @@ mod tests {
             }
             assert!(!is_pseudo_legal(&board, Move::NONE));
         }
+    }
+
+    #[test]
+    fn movegen_and_make_move_never_capture_enemy_king() {
+        crate::attacks::init_attacks();
+        // Position where Black king on g7 is already attacked by White bishop on c3.
+        let mut board =
+            Board::from_fen("8/1p3pk1/p2b2p1/3P4/8/2B3P1/PP3PK1/8 w - - 0 42").unwrap();
+        let king_cap = Move::new(18, 54, Move::FLAG_CAPTURE); // c3g7
+
+        let mut full = MoveList::new();
+        generate_pseudo_legal(&board, &mut full);
+        assert!(!full.as_slice().contains(&king_cap));
+
+        let mut tact = MoveList::new();
+        generate_tactical(&board, &mut tact);
+        assert!(!tact.as_slice().contains(&king_cap));
+
+        let mut tact_all = MoveList::new();
+        generate_tactical_all(&board, &mut tact_all);
+        assert!(!tact_all.as_slice().contains(&king_cap));
+
+        assert!(!is_pseudo_legal(&board, king_cap));
+        assert!(!generate_legal_moves(&mut board).contains(&king_cap));
+
+        let hash_before = board.hash;
+        assert!(board.make_move(king_cap).is_none());
+        assert_eq!(board.hash, hash_before);
+        assert_eq!(board.king_square(Color::Black), 54);
     }
 }

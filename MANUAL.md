@@ -1,4 +1,4 @@
-# Shamata Chess Engine — User Manual (v0.15.0)
+# Shamata Chess Engine — User Manual (v0.18.0)
 
 Welcome to **Shamata**: a 100% original UCI chess engine built from scratch in Rust with zero neural networks. Shamata combines pure classical tournament strength (~2950–3000 Elo on 4 cores with an opening book and 5-piece Syzygy tablebases) with a switchable **Humanity, Practicality & Studio Broadcast layer**.
 
@@ -27,7 +27,8 @@ When `HumanMode = true` is enabled, Shamata evaluates the top candidate lines (`
 
 ## 2. Key Files & Folders
 
-- **Engine (latest release):** `release/shamata-0.15.0.exe`
+- **Engine (latest release):** `release/shamata-0.18.0.exe` (and `release/shamata.exe`)
+- **Native Lichess Bot:** `release/shamata_lichess.exe` + `release/lichess.toml` (with `LICHESS_TOKEN` env var or `lichess.local.toml`)
 - **Opening Book (Polyglot):** `release/books/gm2001.bin` (also in `books/gm2001.bin`)
 - **Endgame Tablebases (3-, 4-, and 5-piece Syzygy):** `syzygy/` (290 official files)
 - **Game Database (SAN PGN):** `tools/all_matches.pgn` (all arena calibration matches, including games against Stockfish)
@@ -38,10 +39,10 @@ When `HumanMode = true` is enabled, Shamata evaluates the top candidate lines (`
 ## 3. Quick Start in Any Chess GUI (Shredder, Lucas Chess, Arena, ChessBase, Shamata GUI)
 
 1. Open your chess GUI and select **Add / Install UCI Engine**.
-2. Browse to **`release/shamata-0.15.0.exe`**.
+2. Browse to **`release/shamata-0.18.0.exe`**.
 3. Open **Engine Options** and apply one of the three recommended profiles below.
 
-> **Syzygy Path Tip:** When loading `release\shamata-0.15.0.exe`, set `SyzygyPath` to `..\syzygy` or the full path to the `syzygy` folder (for example, `C:\Users\arjan\OneDrive\Github\Shamata Chess Engine\syzygy`).
+> **Syzygy Path Tip:** When loading `release\shamata-0.18.0.exe`, set `SyzygyPath` to `..\syzygy` or the full path to the `syzygy` folder (for example, `C:\Users\arjan\OneDrive\Github\Shamata Chess Engine\syzygy`).
 
 ---
 
@@ -95,7 +96,7 @@ Use this in **Analyze / Infinite Analysis** mode to get live human risk and prac
 | **`BroadcastJson`** | `false` | `true` / `false` | Emits structured `info string SHAMATA_JSON {...}` packets alongside human-readable text for studio overlays and Shamata GUI. |
 | **`Style`** | `Balanced` | `Balanced`, `Attack`, `Defense`, `Practical` | **Balanced**: neutral.<br>**Attack**: rewards checks, king attacks, and high tension.<br>**Defense**: favors solid structures, castling, and queen trades.<br>**Practical**: penalizes narrow "only-move" tightropes and favors natural moves. |
 | **`SparringFocus`** | `Normal` | `Normal`, `TestDefense`, `TestEndgame`, `TestTactics` | **TestDefense**: actively attacks your king.<br>**TestEndgame**: steers toward queen trades and endgames.<br>**TestTactics**: seeks maximum tactical complications. |
-| **`TimePressure`** | `0` | `0` – `100` | Simulates time trouble (%). Higher values reduce effective search depth and increase the risk penalty on narrow tactical lines. When left at `0` in timed games (`wtime`/`btime`), Shamata automatically scales clock pressure below 3 minutes / 1 minute / 30 seconds / 10 seconds. |
+| **`TimePressure`** | `0` | `0` – `100` | Models time trouble (%). At `0` in timed games (`wtime`/`btime`), Shamata auto-scales `auto_tp` below `180s` (`20%`), `60s` (`45%`), `30s` (`65%`), `10s` (`85%`), plus `+15%` if `opp_t > 3 * our_t` — capped at **`<= 35%`** when `UCI_LimitStrength = false` so full GM strength is never degraded. Manual values `>= 40` enable softmax blunder sampling (`MultiPV >= 5`), `>= 60` cap `max_depth <= 7`, and `>= 85` cap `max_depth <= 5`. |
 
 ---
 
@@ -119,12 +120,21 @@ When **`HumanMode = true`** is enabled, Shamata outputs commentary using standar
 
 ---
 
-## 7. Built-In Arena & Testing Tools
+## 7. Built-In Arena & Native Lichess Bot
 
+### `shamata_arena.exe` (Benchmark & Match Runner)
 `target/release/shamata_arena.exe` provides built-in CLI tools for benchmarking and testing:
-- **Run tactical suite:** `shamata_arena.exe tactics release/shamata-0.15.0.exe 200`
-- **Run match:** `shamata_arena.exe match <engine_a> <engine_b> <games> <base_ms> <inc_ms> <elo_b> <threads_a> <book_a>`
+- **Depth-stability & flip-flop suite:** `shamata_arena.exe stability target/release/shamata.exe 18 tools/stability.epd release/shamata-0.17.0.exe`
+- **GM decision & CP-deviation suite:** `shamata_arena.exe gm-match target/release/shamata.exe 250 tools/gm_studio.epd release/shamata-0.17.0.exe`
+- **Tactical & STS suites:** `shamata_arena.exe tactics target/release/shamata.exe 250 tools/tactics.epd` and `shamata_arena.exe sts target/release/shamata.exe 100 50 tools/sts.epd`
+- **Calibrated match:** `shamata_arena.exe match <engine_a> <engine_b> <games> <base_ms> <inc_ms> <elo_b> <threads_a> <book_a> [epd_file] [games_per_pos] [human]`
 - All completed arena games are automatically appended in full standard SAN PGN format to **`tools/all_matches.pgn`**.
+
+### `shamata_lichess.exe` (Native Lichess Bot)
+Shamata includes a standalone Lichess Bot runner (`cargo build --release --features lichess --bin shamata_lichess`) configured via `lichess.toml`:
+- **Token Security:** Set `$env:LICHESS_TOKEN = "lip_..."` or place `token = "lip_..."` in an untracked `lichess.local.toml` (never commit tokens to Git). Validate with `shamata_lichess.exe --check-config`.
+- **Hybrid Book & 7-Piece Tablebases:** Combines local Polyglot (`books/gm2001.bin`), local 3–5 piece Syzygy (`syzygy/`), and optional Lichess Cloud Tablebase (`tablebase.lichess.ovh/standard`) fallback at the root for 6–7 piece endgames.
+- **Matchmaking & GM Etiquette:** Plays 1 game at a time with background pondering (`ponder = true`), accepts standard games from `1+0` upwards, auto-aborts unstarted games after `45s`, accepts draws from move `20` when `eval <= 0 cp`, and never resigns by default (`allow_resign = false`).
 
 ---
 
@@ -178,8 +188,9 @@ When `HumanMode = true` and `BroadcastJson = true` are set, Shamata emits a sing
   "human_wdl": [490, 220, 290],
   "engine_move": "e4e5",
   "human_move": "g1f3",
+  "human_mode": true,
   "style": "Practical",
-  "time_pressure": 45,
+  "time_pressure": 0,
   "candidates": [
     {
       "move": "g1f3",
@@ -189,7 +200,11 @@ When `HumanMode = true` and `BroadcastJson = true` are set, Shamata emits a sing
       "depth_jump": 0,
       "opp_gap": 45,
       "computer_move": false,
-      "reason": "Solid positional move"
+      "reason": "Solid positional move",
+      "pv_line": "g1f3 d7d5 d2d4",
+      "node_share": 0.42,
+      "prophylaxis": 12,
+      "eval_trajectory": [75, 80, 82]
     }
   ]
 }
@@ -205,8 +220,8 @@ When `HumanMode = true` and `BroadcastJson = true` are set, Shamata emits a sing
 
 ### Building from Source
 1. Install Rust (`rustup`, Windows GNU or MSVC toolchain).
-2. Run `cargo test --release` to verify all 19 unit tests (perft, incremental Zobrist & PSQT, staged movegen, WAC tactics).
-3. Run `cargo build --release --bin shamata` to produce `target/release/shamata.exe`.
+2. Run `cargo test --release` to verify all 48 unit tests (perft, incremental Zobrist & PSQT, staged movegen, WAC tactics, MultiPV 2.0, Practical tie-break, and `SHAMATA_JSON` schema).
+3. Run `cargo build --release --bin shamata` to produce `target/release/shamata.exe` (and `cargo build --release --features lichess --bin shamata_lichess` for the native Lichess bot).
 
 ### Troubleshooting FAQ
 - **Commentary does not appear during analysis:** Check that **`HumanMode`** is set to **`true`** in Engine Options (loading a new `.exe` resets options to defaults).

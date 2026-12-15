@@ -1,0 +1,76 @@
+# Shamata v0.18 Stability Suite (60 positions)
+# Format: <FEN> | <Category> | <Description>
+
+# --- Equal Openings (12) ---
+r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3 | EqualOpening | Ruy Lopez 3...Nc6
+r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4 | EqualOpening | Two Knights / Italian
+rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 2 5 | EqualOpening | Slav Defense Mainline
+rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 2 5 | EqualOpening | QGD Orthodox
+r1bqk2r/pp1pbppp/2n1pn2/2p5/2PP4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - 2 6 | EqualOpening | Nimzo/QGD Symmetrical
+rnbqk2r/pp2bppp/4pn2/2pp4/3PP3/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 2 6 | EqualOpening | French Tarrasch Equal
+rnbqkb1r/pp1ppppp/5n2/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3 | EqualOpening | Sicilian 2.Nf3 Nf6
+rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 0 5 | EqualOpening | Sicilian Scheveningen/Najdorf
+r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 1 5 | EqualOpening | Giuoco Piano c3
+r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 4 | EqualOpening | Four Knights Game
+rnbqkb1r/ppp1pppp/5n2/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 1 3 | EqualOpening | QGD Marshall / Catalan
+r1bqk2r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4 | EqualOpening | Ruy Lopez Berlin
+
+# --- Closed Structures (10) ---
+r1bq1rk1/ppp1npbp/3p2p1/3Pp3/2P1P3/2N1BP2/PP2N1PP/R2QKB1R w KQ - 1 9 | ClosedStructure | KID Samisch Locked Center
+r1bq1rk1/pp2ppbp/2np1np1/2p5/2PPP3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 2 8 | ClosedStructure | KID Mar del Plata
+rnbq1rk1/pp3pbp/3p1np1/2pPp3/4P3/2N2N2/PP2BPPP/R1BQK2R w KQ - 0 8 | ClosedStructure | Benoni Closed Center
+r1bqk2r/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 w kq - 4 7 | ClosedStructure | Carlsbad Pawn Structure
+r1bq1rk1/1pp1bppp/p1np1n2/4p3/B3P3/3P1N1P/PPP2PP1/RNBQR1K1 w - - 1 9 | ClosedStructure | Ruy Lopez Closed Breyer/Chigorin
+rnbqk2r/pp2nppp/4p3/2ppP3/3P4/2P2N2/PP3PPP/RNBQKB1R w KQkq - 1 6 | ClosedStructure | French Advance Locked
+r1bqk2r/pp1n1ppp/2p1p3/3pP3/3P4/2NB1N2/PPP2PPP/R2QK2R w KQkq - 2 8 | ClosedStructure | French Classical Closed
+rnbq1rk1/ppp1bppp/4pn2/3p4/2PP1P2/2N1P3/PP4PP/R1BQKBNR w KQ - 1 6 | ClosedStructure | Stonewall Structure
+r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 6 8 | ClosedStructure | Colle-Zukertort Closed
+r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/1PN1PN2/PB3PPP/R2QKB1R w KQ - 2 8 | ClosedStructure | Queen's Indian Closed
+
+# --- Dynamic Sacrifices & Initiative (12) ---
+r1bq1rk1/ppp2ppp/2n1pn2/3p4/1bPP4/2NBPN2/PP3PPP/R1BQK2R w KQ - 2 7 | DynamicSacrifice | Nimzo-Indian h4/Bxh7+ potential
+r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 w - - 0 7 | DynamicSacrifice | Italian Tension
+r1bqk2r/pp3ppp/2n1pn2/2bp4/2P5/2N1PN2/PP2BPPP/R1BQ1RK1 w kq - 0 8 | DynamicSacrifice | IQP Dynamic Middlegame
+r2q1rk1/1b1nbppp/p2ppn2/1p4B1/3NP3/2N2Q2/PPP2PPP/2KR1B1R w - - 2 11 | DynamicSacrifice | Sicilian Opposite Castling
+r1b1qrk1/pp1n1pbp/2pp1np1/4p3/2PPP3/2N1BP2/PP1QN1PP/2KR1B1R w - - 2 10 | DynamicSacrifice | KID Yugoslav-style Attack
+r2q1rk1/pp1bbppp/2n1pn2/2pp4/3P4/2N1PN2/PP2BPPP/R1BQ1RK1 w - - 2 9 | DynamicSacrifice | Tarrasch IQP Activity
+r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPPQ2PP/R3KB1R w KQ - 1 8 | DynamicSacrifice | Dragon Yugoslav Attack
+r1bq1rk1/1p2bppp/p1nppn2/8/3NP3/2N1B3/PPPQBPPP/2KR3R w - - 2 10 | DynamicSacrifice | Najdorf English Attack
+r2q1rk1/pb1nbppp/1p2pn2/2pp4/2PP4/1PN1PN2/PB2BPPP/R2Q1RK1 w - - 4 9 | DynamicSacrifice | Hedgehog Tension
+r1bq1rk1/pp1n1ppp/2pbpn2/3p4/2PP4/2N1PN2/PPQ1BPPP/R1B2RK1 w - - 4 8 | DynamicSacrifice | Queen's Gambit Exchange
+r1bqk2r/1pp2ppp/p1np1n2/2b1p3/4P3/2NP1N2/PPP1BPPP/R1BQ1RK1 w kq - 0 7 | DynamicSacrifice | Ruy Lopez Anti-Marshall
+r2q1rk1/ppp1bppp/2n1bn2/3pp3/4P3/1NNP4/PPP1BPPP/R1BQ1RK1 w - - 2 8 | DynamicSacrifice | Open Sicilian Center Tension
+
+# --- Opposite-Colored Bishop Endgames (OCB) (8) ---
+8/5pk1/6p1/3b3p/7P/4B1P1/5PK1/8 w - - 0 40 | OCB_Endgame | Pure OCB Equal 3v3 Pawns
+8/pp3pk1/4b1p1/8/8/4B1P1/PP3PK1/8 w - - 0 40 | OCB_Endgame | Pure OCB Symmetrical 4v4
+8/5p2/1p3kp1/p2Pb3/P1B5/1P4P1/5PK1/8 w - - 0 42 | OCB_Endgame | OCB Extra Pawn Fortress
+8/5pk1/2b3p1/4p2p/4P2P/2B3P1/5PK1/8 w - - 0 45 | OCB_Endgame | OCB Blocked Pawns Draw
+3r4/5pk1/6p1/3b3p/7P/4B1P1/5PK1/3R4 w - - 0 38 | OCB_Endgame | R+OCB Symmetrical 3v3
+2r5/pp3pk1/3b2p1/8/8/3B2P1/PP3PK1/2R5 w - - 0 38 | OCB_Endgame | R+OCB Symmetrical 4v4
+8/2k5/1p1p4/p2P1p2/P2K1P2/1P6/3B4/4b3 w - - 0 50 | OCB_Endgame | OCB Locked Chain Draw
+8/5pk1/p5p1/1p1b4/8/1P2B1P1/P4PK1/8 w - - 0 44 | OCB_Endgame | OCB Split Pawns Draw
+
+# --- Rook Endgames on 1 Wing (6) ---
+8/5pk1/6p1/7p/7P/6P1/4RPK1/3r4 w - - 0 45 | Rook_1Wing | Rook + 3v3 Kingside
+8/4rpk1/6p1/7p/7P/5PP1/4R1K1/8 w - - 0 46 | Rook_1Wing | Rook + 3v3 Passive Rook
+8/5pk1/4r1p1/5p1p/5P1P/6P1/5PK1/4R3 w - - 0 48 | Rook_1Wing | Rook + 3v3 f4/f5 Fixed
+8/5pk1/6p1/4r2p/4P2P/6P1/5PK1/3R4 w - - 0 44 | Rook_1Wing | Rook + 4v3 1-Wing Drawish
+8/6k1/5pp1/7p/7P/5PP1/3R2K1/4r3 w - - 0 50 | Rook_1Wing | Rook + 3v3 Symmetrical
+8/5pk1/6p1/8/7P/6P1/4RPK1/3r4 w - - 0 47 | Rook_1Wing | Rook + 3v2 1-Wing Defense
+
+# --- Lucena & Philidor Theoretical Rook Endgames (6) ---
+1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1 | Lucena_Philidor | Lucena Position Winning
+1R6/8/8/8/8/4k3/4p2r/4K3 w - - 0 1 | Lucena_Philidor | Philidor Defense Draw
+1k6/8/1K6/1P6/8/8/8/r5R1 w - - 0 1 | Lucena_Philidor | Lucena Bridge Setup
+8/8/8/8/2k5/8/2p5/2K1R2r w - - 0 1 | Lucena_Philidor | Philidor 3rd Rank Draw
+R7/P4k2/8/8/8/8/1r6/6K1 w - - 0 1 | Lucena_Philidor | Vancura Position Draw
+4k3/R7/4P3/4K3/8/8/r7/8 w - - 0 1 | Lucena_Philidor | Short-Side Defense Draw
+
+# --- Pawnless K+R+B vs K+R (6) ---
+4k3/8/4K3/8/8/4B3/8/r3R3 w - - 0 60 | Pawnless_KTB_KT | K+R+B vs K+R Center
+6k1/8/6K1/8/8/5B2/8/r3R3 w - - 0 60 | Pawnless_KTB_KT | K+R+B vs K+R Edge
+7k/8/6K1/8/8/5B2/8/4R1r1 w - - 0 60 | Pawnless_KTB_KT | K+R+B vs K+R Corner
+3k4/8/3K4/8/3B4/8/8/r2R4 w - - 0 60 | Pawnless_KTB_KT | K+R+B vs K+R Cochrane
+5k2/8/5K2/8/4B3/8/8/1r2R3 w - - 0 60 | Pawnless_KTB_KT | K+R+B vs K+R 2nd Rank
+6k1/8/5K2/8/8/3B4/8/3r3R w - - 0 60 | Pawnless_KTB_KT | K+R+B vs K+R Philidor

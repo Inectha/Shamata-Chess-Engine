@@ -10,3 +10,112 @@ r4r1k/6pp/7N/8/8/1Q6/6PP/6K1 w - - 0 1 | b3g8 | Philidor Smothered Mate
 5r1k/4N1pp/8/7Q/8/3R4/5PPP/6K1 w - - 0 1 | h5h7 | Anastasia Mate in 2
 2kr4/pp1n1ppp/2p5/8/5B2/5Q2/PPP2PPP/2KR1B2 w - - 0 1 | f3c6 | Boden Mate in 2
 4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 1 | b3b8 | Morphy Opera Mate in 2
+
+6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate in 1
+6k1/5ppp/8/8/8/5N2/5PPP/3Q2K1 w - - 0 1 | d1d8 | Queen Back Rank Mate
+r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4 | f3g5 | Italian Ng5 Attack
+3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1 | b2b8 | Back Rank Deflection Qb8
+2r3k1/5ppp/8/8/8/2Q5/5PPP/4R1K1 w - - 0 1 | c3c8 | Back Rank Exchange Sac
+6k1/p4ppp/1p6/8/8/1Q6/P4PPP/4R1K1 w - - 0 1 | e1e8 | Rook Back Rank Mate
+r4rk1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1 | b2g7 | Mate on g7
+5rk1/5p1p/6p1/8/8/2B5/5PPP/4R1K1 w - - 0 1 | e1e8 | Pin Back Rank Mate
+r2qk2r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/R1BQK2R w KQkq - 0 8 | g5f7 | Fried Liver Knight Fork
+r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5 | c4f7 | Bishop Sac on f7
+r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3 | f1b5 | Ruy Lopez Development
+4k3/1q6/8/8/8/5N2/8/4K3 w - - 0 1 | f3d4 | Knight Development
+4k3/3p4/8/4N3/8/8/8/4K3 w - - 0 1 | e5d7 | Pawn Capture
+r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7 | c1g5 | Pin Knight on f6
+2rq1rk1/pp2bppp/2n1pn2/3p4/3P4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 0 10 | c3d5 | Center Break
+4k3/8/4K3/4P3/8/8/8/8 w - - 0 1 | e6f6 e6d6 | King Opposition
+8/8/8/8/8/2K5/1P6/2k5 w - - 0 1 | b2b4 | Pawn Breakthrough
+7k/8/8/1p6/p7/P7/1P6/K7 w - - 0 1 | b2b3 | Pawn Break
+8/1p6/p7/P7/1P6/8/8/K6k w - - 0 1 | b4b5 | Pawn Sac Breakthrough
+7k/8/8/5p1p/7P/5P2/8/6K1 w - - 0 1 | f3f4 | Blockade Pawn
+8/3k4/8/3P4/3K4/8/8/8 w - - 0 1 | d4e5 d4c5 | Key Square Opposition
+4k3/R7/8/8/8/8/6R1/4K3 w - - 0 1 | g2g8 | Ladder Mate
+6k1/5ppp/8/8/8/8/1B3PPP/4R1K1 w - - 0 1 | e1e8 | Bishop+Rook Back Rank Mate
+6k1/4Rppp/8/8/8/8/5PPP/6K1 w - - 0 1 | e7e8 | Back Rank Mate
+r3k2r/ppp2ppp/8/8/8/8/PPP2PPP/R3K2R w KQkq - 0 1 | e1g1 | Castling
+4k3/8/8/8/8/8/4P3/4K3 w - - 0 1 | e2e4 | Double Pawn Push
+r1b1k2r/pppp1ppp/2n2n2/2b1p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4 | h5f7 | Scholar's Mate
+r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 2 3 | h5f7 | Mate on f7
+4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1 | d2d7 | Queen Mate Approach
+r5k1/6pp/8/8/8/8/6PP/R5K1 w - - 0 1 | a1a8 | Rook Trade
+3qk3/8/8/8/8/8/3Q4/4K3 w - - 0 1 | d2d8 | Queen Trade
+4k3/4p3/8/8/8/8/4Q3/4K3 w - - 0 1 | e2e7 | Queen Mate
+5rk1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e8 | Rook Back Rank
+4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1 | e2e8 | Rook Trade Back Rank
+r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4 | f3g5 | Ng5 Attack
+rnbqkb1r/pppp1ppp/5n2/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3 | d2d3 | Bishop Opening
+r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 3 | b1c3 | Ruy Lopez
+rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2 | g1f3 | Open Sicilian
+rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2 | g1f3 | King's Pawn
+rnbqkbnr/ppp1pppp/8/3p4/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2 | d5e4 | Blackmar-Diemer
+6k1/3R1ppp/8/8/8/8/5PPP/6K1 w - - 0 1 | d7d8 | Back Rank Mate
+4r1k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Pin
+r3r1k1/5ppp/8/8/8/1Q6/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Trade
+5rk1/4Qppp/8/8/8/8/5PPP/4R1K1 w - - 0 1 | e7f8 | Back Rank Sac
+6k1/5p1p/5Bp1/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e8 | Bishop+Rook Mate
+6k1/5pp1/7p/8/8/6N1/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+6k1/4qppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1 | b2b8 | Deflection Qb8
+5rk1/4qppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1 | e1e7 | Winning Queen
+6k1/1p3ppp/8/8/8/1B6/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+r5k1/5ppp/8/8/8/2B5/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+6k1/5ppp/4p3/8/8/2N5/5PPP/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+5rk1/5ppp/4p3/8/8/2N5/5PPP/3R2K1 w - - 0 1 | d1d8 | Back Rank Check
+2r3k1/5ppp/4p3/8/8/2N5/5PPP/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+6k1/p4ppp/8/8/8/8/P4PPP/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+6k1/pp3ppp/8/8/8/8/PP3PPP/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+6k1/ppp2ppp/8/8/8/8/PPP2PPP/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+4k3/2R5/8/8/8/8/8/3RK3 w - - 0 1 | d1d8 | Double Rook Mate
+4k3/8/8/8/8/8/3Q4/3RK3 w - - 0 1 | d2d8 | Queen+Rook Mate
+3k4/8/8/8/8/8/3B4/3RK3 w - - 0 1 | d2a5 | Discovered Check
+3k4/8/8/8/8/8/3N4/3RK3 w - - 0 1 | d2f3 | Discovered Check
+6k1/6p1/6P1/8/8/8/8/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+6k1/5p2/6P1/8/8/8/8/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+6k1/5pp1/6P1/8/8/8/8/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+6k1/6pp/5P2/8/8/8/8/3R2K1 w - - 0 1 | d1d8 | Back Rank Mate
+7k/6pp/8/8/8/8/5QPP/6K1 w - - 0 1 | f2f8 | Back Rank Mate
+7k/6p1/7p/8/8/8/5QPP/6K1 w - - 0 1 | f2f8 | Back Rank Mate
+7k/5p1p/6p1/8/8/8/5QPP/6K1 w - - 0 1 | f2f7 | Queen Attack f7
+7k/5ppp/8/8/8/8/5QPP/6K1 w - - 0 1 | f2f7 | Queen Mate f7
+7k/5ppp/8/8/8/5N2/5PPP/5RK1 w - - 0 1 | f3g5 | Knight Attack f7
+5rk1/5ppp/8/8/8/5N2/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Check
+4r1k1/5ppp/8/8/8/5N2/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+3r2k1/5ppp/8/8/8/5N2/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+2r3k1/5ppp/8/8/8/5N2/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+1r4k1/5ppp/8/8/8/5N2/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+r5k1/5ppp/8/8/8/5N2/5PPP/4R1K1 w - - 0 1 | e1e8 | Back Rank Mate
+6k1/4nppp/8/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e7 | Winning Knight
+6k1/4bppp/8/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e7 | Winning Bishop
+6k1/4qppp/8/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e7 | Winning Queen
+6k1/4rppp/8/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e7 | Winning Rook
+6k1/5ppp/4q3/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e6 | Winning Queen
+6k1/5ppp/4r3/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e6 | Winning Rook
+6k1/5ppp/4b3/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e6 | Winning Bishop
+6k1/5ppp/4n3/8/8/8/5PPP/4R1K1 w - - 0 1 | e1e6 | Winning Knight
+6k1/5ppp/8/4q3/8/8/5PPP/4R1K1 w - - 0 1 | e1e5 | Winning Queen
+6k1/5ppp/8/4r3/8/8/5PPP/4R1K1 w - - 0 1 | e1e5 | Winning Rook
+6k1/5ppp/8/4b3/8/8/5PPP/4R1K1 w - - 0 1 | e1e5 | Winning Bishop
+6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 w - - 0 1 | e1e5 | Winning Knight
+6k1/5ppp/8/8/4q3/8/5PPP/4R1K1 w - - 0 1 | e1e4 | Winning Queen
+6k1/5ppp/8/8/4r3/8/5PPP/4R1K1 w - - 0 1 | e1e4 | Winning Rook
+6k1/5ppp/8/8/4b3/8/5PPP/4R1K1 w - - 0 1 | e1e4 | Winning Bishop
+6k1/5ppp/8/8/4n3/8/5PPP/4R1K1 w - - 0 1 | e1e4 | Winning Knight
+4k3/1q6/8/8/8/8/8/4K2R w - - 0 1 | h1h8 | Skewer Winning Queen
+4k3/8/1q6/8/8/8/8/4K2R w - - 0 1 | h1h8 | Skewer Winning Queen
+4k3/8/8/1q6/8/8/8/4K2R w - - 0 1 | h1h8 | Skewer Winning Queen
+4k3/8/8/1q6/8/8/8/4K2R w - - 0 1 | h1h8 | Skewer Winning Queen
+4k3/8/8/8/8/1q6/8/4K2R w - - 0 1 | h1h8 | Skewer Winning Queen
+4k3/8/8/8/8/8/1q6/4K2R w - - 0 1 | h1h8 | Skewer Winning Queen
+3k4/8/2q5/8/8/8/8/R3K3 w - - 0 1 | a1a8 | Skewer Winning Queen
+3k4/8/8/2q5/8/8/8/R3K3 w - - 0 1 | a1a8 | Skewer Winning Queen
+3k4/8/8/8/2q5/8/8/R3K3 w - - 0 1 | a1a8 | Skewer Winning Queen
+3k4/8/8/8/2q5/8/8/R3K3 w - - 0 1 | a1a8 | Skewer Winning Queen
+3k4/8/8/8/8/8/2q5/R3K3 w - - 0 1 | a1a8 | Skewer Winning Queen
+8/3k1P2/8/8/8/8/8/4K3 w - - 0 1 | f7f8q | Queen Promotion Check
+8/1q1k1P2/8/8/8/8/8/4K3 w - - 0 1 | f7f8n | Underpromotion Fork
+8/2qk1P2/8/8/8/8/8/4K3 w - - 0 1 | f7f8q | Queen Promotion
+8/4k3/8/4P3/4K3/8/8/8 w - - 0 1 | e4d5 e4f5 | King Opposition
+4k3/8/4K3/3P4/8/8/8/8 w - - 0 1 | d5d6 | Passed Pawn Push
+8/8/8/8/3k4/8/3P4/3K4 w - - 0 1 | d1e2 d1c2 | King Escort

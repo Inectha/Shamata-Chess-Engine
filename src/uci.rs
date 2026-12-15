@@ -12,12 +12,12 @@ use std::time::Instant;
 use crate::board::Board;
 use crate::book::probe_book_move;
 use crate::eval::StyleWeights;
-use crate::human::{compute_objective_wdl, decide_human_move, HumanConfig};
+use crate::human::{compute_objective_wdl, decide_human_move, HumanConfig, HumanDecision};
 use crate::movegen::perft;
-use crate::search::{run_parallel_search, SearchLimits, SearchPool, MAX_DEPTH};
+use crate::search::{run_parallel_search, SearchLimits, SearchPool, SearchResult, MAX_DEPTH};
 use crate::syzygy::SyzygyTablebase;
 use crate::tt::TranspositionTable;
-use crate::types::Color;
+use crate::types::{Color, Move};
 
 #[derive(Clone, Debug)]
 pub struct EngineOptions {
@@ -54,6 +54,30 @@ fn stop_and_join(stop_flag: &Arc<AtomicBool>, handle: &mut Option<JoinHandle<()>
 fn wait_for_join(handle: &mut Option<JoinHandle<()>>) {
     if let Some(h) = handle.take() {
         let _ = h.join();
+    }
+}
+
+/// Resolves the final UCI `bestmove` and runs Studio / `SHAMATA_JSON` telemetry when active.
+/// When `HumanMode = false` (`!human_cfg.is_active()`) and `BroadcastJson = true`, emits the full
+/// Studio analysis & `SHAMATA_JSON` while keeping `bestmove` strictly equal to `result.best_move`.
+pub fn resolve_post_search_move(
+    search_board: &Board,
+    result: &SearchResult,
+    tt: &TranspositionTable,
+    human_cfg: &HumanConfig,
+    weights: &StyleWeights,
+) -> (Move, Option<HumanDecision>) {
+    if human_cfg.is_active() {
+        let mut eval_board = search_board.clone();
+        let decision = decide_human_move(&mut eval_board, result, tt, human_cfg, weights, false);
+        let chosen = decision.chosen_move;
+        (chosen, Some(decision))
+    } else if human_cfg.wants_studio_telemetry() {
+        let mut eval_board = search_board.clone();
+        let decision = decide_human_move(&mut eval_board, result, tt, human_cfg, weights, false);
+        (result.best_move, Some(decision))
+    } else {
+        (result.best_move, None)
     }
 }
 
@@ -101,7 +125,7 @@ pub fn run_uci_loop() {
 
         match first {
             "uci" => {
-                println!("id name Shamata 0.17.0");
+                println!("id name Shamata 0.18.0");
                 println!("id author Shamata Project");
                 println!("option name Hash type spin default 64 min 1 max 2048");
                 println!("option name Threads type spin default 1 min 1 max 64");
@@ -185,7 +209,7 @@ pub fn run_uci_loop() {
                 }
 
                 // Probe Polyglot opening book immediately if OwnBook is enabled and not analyzing/pondering
-                if options.own_book && !is_infinite && !is_ponder && !options.human.human_mode {
+                if options.own_book && !is_infinite && !is_ponder && !options.human.limit_strength {
                     let book_path = resolve_resource_path(&options.book_file);
                     if let Some(book_mv) = probe_book_move(&book_path, &mut board, false) {
                         println!("info string Shamata Book: {} ({})", book_mv.to_uci(), options.book_file);
@@ -198,8 +222,8 @@ pub fn run_uci_loop() {
                 // Probe Syzygy DTZ tables at the root for instant mathematically optimal endgame moves
                 if !is_infinite
                     && !is_ponder
-                    && !options.human.human_mode
                     && !options.human.limit_strength
+                    && !options.human.broadcast_json
                 {
                     if let Some(ref tablebase) = tb {
                         if let Some((tb_mv, tb_score)) = tablebase.probe_root_move(&mut board) {
@@ -230,12 +254,19 @@ pub fn run_uci_loop() {
                     && human_cfg.time_pressure == 0
                     && auto_tp > 0
                 {
-                    human_cfg.time_pressure = auto_tp;
+                    // On full GM strength (!limit_strength), never let clock-based auto_tp
+                    // cross the 40% threshold that caps search depth (5-7 ply) and triggers
+                    // softmax blunder sampling.
+                    human_cfg.time_pressure = if human_cfg.limit_strength {
+                        auto_tp
+                    } else {
+                        auto_tp.min(35)
+                    };
                 }
                 let mut limits = human_cfg.adjust_limits(raw_limits);
                 limits.show_wdl = human_cfg.show_wdl;
                 limits.live_broadcast =
-                    human_cfg.is_active() && (is_infinite || human_cfg.broadcast_json);
+                    (human_cfg.is_active() && is_infinite) || human_cfg.broadcast_json;
                 limits.ponder = if is_ponder {
                     Some(ponder_flag.clone())
                 } else {
@@ -250,6 +281,7 @@ pub fn run_uci_loop() {
 
                 let search_board = board.clone();
                 let tt_clone = tt.clone();
+                let tt_for_human = tt.clone();
                 let tb_clone = tb.clone();
                 let pool_clone = pool.clone();
                 let threads = options.threads;
@@ -284,14 +316,13 @@ pub fn run_uci_loop() {
                         thread::sleep(std::time::Duration::from_millis(5));
                     }
 
-                    let final_move = if human_cfg.is_active() {
-                        let mut eval_board = search_board.clone();
-                        let decision =
-                            decide_human_move(&mut eval_board, &result, &human_cfg, &weights, false);
-                        decision.chosen_move
-                    } else {
-                        result.best_move
-                    };
+                    let (final_move, _) = resolve_post_search_move(
+                        &search_board,
+                        &result,
+                        &tt_for_human,
+                        &human_cfg,
+                        &weights,
+                    );
 
                     println!("bestmove {}", final_move.to_uci());
                     let _ = io::stdout().flush();
@@ -589,14 +620,21 @@ mod tests {
 
         let raw = SearchLimits {
             max_depth: 20,
-            multi_pv: options.multi_pv,
+            multi_pv: 1,
             show_wdl: options.human.show_wdl,
             ..Default::default()
         };
-        let adjusted = options.human.adjust_limits(raw);
-        assert_eq!(adjusted.multi_pv, 5);
+        let adjusted = options.human.adjust_limits(raw.clone());
+        assert_eq!(adjusted.multi_pv, 3, "full GM strength must speed up to MultiPV=3");
         assert!(adjusted.show_wdl);
         assert_eq!(adjusted.max_depth, 20);
+
+        // With UCI_LimitStrength=true or TimePressure>=40, MultiPV=5 remains active
+        parse_setoption("setoption name UCI_LimitStrength value true", &mut options);
+        assert_eq!(options.human.adjust_limits(raw.clone()).multi_pv, 5);
+        parse_setoption("setoption name UCI_LimitStrength value false", &mut options);
+        parse_setoption("setoption name TimePressure value 45", &mut options);
+        assert_eq!(options.human.adjust_limits(raw).multi_pv, 5);
     }
 
     #[test]
@@ -617,7 +655,61 @@ mod tests {
         let mut limits = options.human.adjust_limits(raw);
         limits.show_wdl = options.human.show_wdl;
         assert!(limits.show_wdl);
-        assert!(limits.multi_pv >= 5);
+        assert_eq!(limits.multi_pv, 3);
         assert_eq!(limits.max_depth, 4);
+    }
+
+    #[test]
+    fn broadcast_json_works_with_human_mode_false_while_preserving_objective_bestmove() {
+        let mut options = EngineOptions::default();
+        parse_setoption("setoption name HumanMode value false", &mut options);
+        parse_setoption("setoption name BroadcastJson value true", &mut options);
+        // Pick an assertive style so HumanGM recommendation could even differ within <=25cp,
+        // yet UCI bestmove MUST strictly remain result.best_move!
+        parse_setoption("setoption name Style value Defense", &mut options);
+        options.human.emit_commentary = false;
+
+        assert!(!options.human.human_mode);
+        assert!(!options.human.is_active());
+        assert!(options.human.wants_studio_telemetry());
+
+        let board = Board::from_fen(
+            "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6",
+        )
+        .unwrap();
+        let (raw_limits, is_infinite, _, _) = parse_go(&board, &options, "depth 5".split_whitespace());
+        let mut limits = options.human.adjust_limits(raw_limits);
+        limits.emit_info = false;
+        limits.live_broadcast =
+            (options.human.is_active() && is_infinite) || options.human.broadcast_json;
+        assert_eq!(limits.multi_pv, 3, "BroadcastJson=true must search at least MultiPV=3 for Studio");
+        assert!(limits.live_broadcast, "BroadcastJson=true must enable live broadcast even when HumanMode=false");
+
+        let tt = Arc::new(TranspositionTable::new(8));
+        let stop = Arc::new(AtomicBool::new(false));
+        let result = run_parallel_search(
+            &board,
+            tt.clone(),
+            1,
+            StyleWeights::default(),
+            limits,
+            stop,
+            None,
+        );
+        assert!(result.pv_lines.len() >= 3);
+
+        let (final_move, studio_dec) = resolve_post_search_move(
+            &board,
+            &result,
+            &tt,
+            &options.human,
+            &StyleWeights::default(),
+        );
+        let dec = studio_dec.expect("Studio decision must be generated when BroadcastJson=true");
+        assert_eq!(
+            final_move, result.best_move,
+            "bestmove must strictly remain result.best_move when HumanMode=false"
+        );
+        assert!(dec.candidates.len() >= 3);
     }
 }

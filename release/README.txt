@@ -1,8 +1,8 @@
-Shamata Chess Engine v0.17.0 — Ready-to-Use Release Package
+Shamata Chess Engine v0.18.0 — Ready-to-Use Release Package
 ============================================================
 
 Quick Start in Any UCI Chess GUI (Shredder, Aquarium, Arena, Lucas Chess, ChessBase, En Croissant, Shamata GUI):
-1. Add UCI engine -> select: shamata-0.17.0.exe (or shamata.exe)
+1. Add UCI engine -> select: shamata-0.18.0.exe (or shamata.exe)
 2. Recommended Tournament Settings (~2950-3000 Elo):
    - Hash: 128 or 256 MB
    - Threads: 4 (or number of physical CPU cores)
@@ -26,6 +26,11 @@ Quick Start in Any UCI Chess GUI (Shredder, Aquarium, Arena, Lucas Chess, ChessB
    - UCI_Elo: 800..3000
    - Style: Balanced / Attack / Defense / Practical
    - SparringFocus: Normal / TestDefense / TestEndgame / TestTactics
+
+5. Native Lichess Bot (shamata_lichess.exe):
+   - Set $env:LICHESS_TOKEN = "lip_..." (or create lichess.local.toml)
+   - Verify with: shamata_lichess.exe --check-config
+   - Run: shamata_lichess.exe
 
 Full documentation: MANUAL.md
 License: GNU GPLv3 (LICENSE)
