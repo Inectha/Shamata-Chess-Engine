@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/shamata-logo.jpg" alt="Shamata Chess Engine Logo" width="240" />
+  <img src="assets/shamata-logo.jpg" alt="Shamata Chess Engine Logo" width="150" />
 </p>
 
 # Shamata Chess Engine (v0.18.0)
