@@ -2,12 +2,13 @@
 //! with Multi-Core Lazy SMP (`Threads`), instant `stop`, `UCI_ShowWDL`,
 //! live `go infinite` broadcast updates, and `BroadcastJson` telemetry.
 
+use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use crate::board::Board;
 use crate::book::probe_book_move;
@@ -27,6 +28,7 @@ pub struct EngineOptions {
     pub own_book: bool,
     pub book_file: String,
     pub syzygy_path: String,
+    pub telemetry_log: String,
     pub human: HumanConfig,
 }
 
@@ -39,6 +41,7 @@ impl Default for EngineOptions {
             own_book: false,
             book_file: "books/gm2001.bin".to_string(),
             syzygy_path: "syzygy".to_string(),
+            telemetry_log: "data/engine_logs/uci_telemetry.jsonl".to_string(),
             human: HumanConfig::default(),
         }
     }
@@ -97,6 +100,60 @@ fn resolve_resource_path(raw: &str) -> PathBuf {
     p
 }
 
+fn resolve_telemetry_log_path(raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || std::env::var_os("SHAMATA_NO_LOG").is_some() {
+        return None;
+    }
+    let p = PathBuf::from(trimmed);
+    if p.is_absolute() || PathBuf::from("data").exists() {
+        return Some(p);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            return Some(dir.join(p));
+        }
+    }
+    Some(p)
+}
+
+fn append_uci_telemetry(
+    log_path: Option<&PathBuf>,
+    board: &Board,
+    result: &SearchResult,
+    final_move: Move,
+    human_cfg: &HumanConfig,
+    think_ms: u64,
+) {
+    let Some(path) = log_path else { return };
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = fs::create_dir_all(parent);
+        }
+    }
+    let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) else {
+        return;
+    };
+    let ts_unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let fen = board.to_fen();
+    let uci = final_move.to_uci();
+    let best_uci = result.best_move.to_uci();
+    let pid = std::process::id();
+    let _ = writeln!(
+        f,
+        "{{\"event\":\"move\",\"ts_unix\":{ts_unix},\"game_id\":\"uci-{pid}\",\"fullmove\":{},\"fen\":\"{fen}\",\"uci\":\"{uci}\",\"best_uci\":\"{best_uci}\",\"eval_cp\":{},\"depth\":{},\"nodes\":{},\"think_ms\":{},\"human_mode\":{},\"style\":\"{}\"}}",
+        board.fullmove,
+        result.score,
+        result.depth,
+        result.nodes,
+        think_ms,
+        human_cfg.human_mode,
+        human_cfg.style
+    );
+}
+
 pub fn run_uci_loop() {
     let stdin = io::stdin();
     let mut stdout = io::stdout();
@@ -104,11 +161,10 @@ pub fn run_uci_loop() {
     let mut options = EngineOptions::default();
     let mut tt = Arc::new(TranspositionTable::new(options.hash_mb));
     let pool = Arc::new(Mutex::new(SearchPool::new(options.threads)));
-    let mut tb: Option<Arc<SyzygyTablebase>> = SyzygyTablebase::load_dir(
-        &resolve_resource_path(&options.syzygy_path).to_string_lossy(),
-    )
-    .ok()
-    .map(Arc::new);
+    let mut tb: Option<Arc<SyzygyTablebase>> =
+        SyzygyTablebase::load_dir(&resolve_resource_path(&options.syzygy_path).to_string_lossy())
+            .ok()
+            .map(Arc::new);
     let stop_flag = Arc::new(AtomicBool::new(false));
     let ponder_flag = Arc::new(AtomicBool::new(false));
     let mut search_handle: Option<JoinHandle<()>> = None;
@@ -125,7 +181,7 @@ pub fn run_uci_loop() {
 
         match first {
             "uci" => {
-                println!("id name Shamata 0.18.0");
+                println!(concat!("id name Shamata ", env!("CARGO_PKG_VERSION")));
                 println!("id author Shamata Project");
                 println!("option name Hash type spin default 64 min 1 max 2048");
                 println!("option name Threads type spin default 1 min 1 max 64");
@@ -134,6 +190,7 @@ pub fn run_uci_loop() {
                 println!("option name OwnBook type check default false");
                 println!("option name BookFile type string default books/gm2001.bin");
                 println!("option name SyzygyPath type string default syzygy");
+                println!("option name TelemetryLog type string default data/engine_logs/uci_telemetry.jsonl");
                 println!("option name UCI_ShowWDL type check default false");
                 println!("option name UCI_LimitStrength type check default false");
                 println!("option name UCI_Elo type spin default 2000 min 800 max 3000");
@@ -212,7 +269,11 @@ pub fn run_uci_loop() {
                 if options.own_book && !is_infinite && !is_ponder && !options.human.limit_strength {
                     let book_path = resolve_resource_path(&options.book_file);
                     if let Some(book_mv) = probe_book_move(&book_path, &mut board, false) {
-                        println!("info string Shamata Book: {} ({})", book_mv.to_uci(), options.book_file);
+                        println!(
+                            "info string Shamata Book: {} ({})",
+                            book_mv.to_uci(),
+                            options.book_file
+                        );
                         println!("bestmove {}", book_mv.to_uci());
                         let _ = stdout.flush();
                         continue;
@@ -241,7 +302,10 @@ pub fn run_uci_loop() {
                                 "info depth 1 score cp {tb_score}{wdl_str} nodes 1 time 1 pv {}",
                                 tb_mv.to_uci()
                             );
-                            println!("info string Shamata Syzygy TB exact move: {}", tb_mv.to_uci());
+                            println!(
+                                "info string Shamata Syzygy TB exact move: {}",
+                                tb_mv.to_uci()
+                            );
                             println!("bestmove {}", tb_mv.to_uci());
                             let _ = stdout.flush();
                             continue;
@@ -254,14 +318,10 @@ pub fn run_uci_loop() {
                     && human_cfg.time_pressure == 0
                     && auto_tp > 0
                 {
-                    // On full GM strength (!limit_strength), never let clock-based auto_tp
-                    // cross the 40% threshold that caps search depth (5-7 ply) and triggers
-                    // softmax blunder sampling.
-                    human_cfg.time_pressure = if human_cfg.limit_strength {
-                        auto_tp
-                    } else {
-                        auto_tp.min(35)
-                    };
+                    // Never let clock-based auto_tp cross the 40% threshold that caps search depth
+                    // (5-7 ply) and triggers softmax blunder sampling (especially in short-TC
+                    // UCI_LimitStrength calibration matches; explicit TimePressure option still applies).
+                    human_cfg.time_pressure = auto_tp.min(35);
                 }
                 let mut limits = human_cfg.adjust_limits(raw_limits);
                 limits.show_wdl = human_cfg.show_wdl;
@@ -287,8 +347,10 @@ pub fn run_uci_loop() {
                 let threads = options.threads;
                 let stop_clone = stop_flag.clone();
                 let ponder_clone = ponder_flag.clone();
+                let log_path_clone = resolve_telemetry_log_path(&options.telemetry_log);
 
                 search_handle = Some(thread::spawn(move || {
+                    let think_start = Instant::now();
                     let live_ref = if limits.live_broadcast {
                         Some(&human_cfg)
                     } else {
@@ -324,8 +386,17 @@ pub fn run_uci_loop() {
                         &weights,
                     );
 
+                    let think_ms = think_start.elapsed().as_millis() as u64;
                     println!("bestmove {}", final_move.to_uci());
                     let _ = io::stdout().flush();
+                    append_uci_telemetry(
+                        log_path_clone.as_ref(),
+                        &search_board,
+                        &result,
+                        final_move,
+                        &human_cfg,
+                        think_ms,
+                    );
                 }));
             }
             "bench" => {
@@ -360,6 +431,110 @@ pub fn run_uci_loop() {
     wait_for_join(&mut search_handle);
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MoveBudget {
+    pub soft_ms: u64,
+    pub hard_ms: u64,
+    pub auto_tp: u8,
+}
+
+/// Computes `(soft_ms, hard_ms, auto_tp)` with phase-aware `movestogo`, opening/early-middlegame
+/// damping, clock-balance scaling against the opponent, and a `2.0x` hard cap.
+pub fn compute_move_budget(
+    our_time_ms: u64,
+    opp_time_ms: Option<u64>,
+    our_inc_ms: u64,
+    move_overhead_ms: u64,
+    movestogo: Option<u64>,
+    fullmove: u16,
+) -> MoveBudget {
+    let mtg = movestogo
+        .unwrap_or(match fullmove {
+            0..=8 => 45,
+            9..=12 => 40,
+            13..=20 => 36,
+            21..=35 => 32,
+            _ => 32,
+        })
+        .max(1);
+
+    let usable = our_time_ms.saturating_sub(move_overhead_ms);
+    let raw_inc = (our_inc_ms * 3) / 4;
+    let inc_contrib = if usable < 5_000 {
+        raw_inc.min(usable / 4)
+    } else if usable < 15_000 {
+        raw_inc.min(usable / 2)
+    } else {
+        raw_inc
+    };
+    let base = usable / mtg + inc_contrib;
+
+    // Step 2: Damp opening and early middlegame when no explicit UCI movestogo is given.
+    let phase_pct: u64 = if movestogo.is_some() {
+        100
+    } else {
+        match fullmove {
+            0..=6 => 65,
+            7..=10 => 75,
+            11..=16 => 88,
+            17..=22 => 95,
+            _ => 100,
+        }
+    };
+
+    // Step 3: Clock-balance scaling relative to opponent's remaining time (70%..=115%).
+    let clock_pct: u64 = match opp_time_ms {
+        Some(opp) if opp > 0 && our_time_ms < opp => {
+            let ratio_pct = (our_time_ms.saturating_mul(100) / opp).min(100);
+            70 + (ratio_pct.saturating_sub(40) * 30) / 60
+        }
+        Some(opp) if opp > 0 && our_time_ms > opp => {
+            let ahead_pct = ((our_time_ms - opp).saturating_mul(100) / opp).min(100);
+            100 + (ahead_pct * 15) / 100
+        }
+        _ => 100,
+    };
+
+    let scaled_base = (base.saturating_mul(phase_pct) / 100).saturating_mul(clock_pct) / 100;
+    let soft_cap = if our_time_ms < 5_000 {
+        (usable / 4).max(15)
+    } else {
+        (usable / 2).max(15)
+    };
+    let soft_ms = scaled_base.clamp(15, soft_cap);
+    let hard_cap = if our_time_ms < 5_000 {
+        (usable / 2).max(soft_ms)
+    } else if our_time_ms < 15_000 {
+        (usable * 3 / 5).max(soft_ms)
+    } else {
+        (usable * 4 / 5).max(soft_ms)
+    };
+    let hard_ms = (scaled_base * 2).clamp(soft_ms, hard_cap);
+
+    let base_tp: u8 = if our_time_ms < 10_000 {
+        85
+    } else if our_time_ms < 30_000 {
+        65
+    } else if our_time_ms < 60_000 {
+        45
+    } else if our_time_ms < 180_000 {
+        20
+    } else {
+        0
+    };
+    let rel_bonus: u8 = match opp_time_ms {
+        Some(opp) if our_time_ms > 0 && opp > our_time_ms.saturating_mul(3) => 15,
+        _ => 0,
+    };
+    let auto_tp = base_tp.saturating_add(rel_bonus).min(100);
+
+    MoveBudget {
+        soft_ms,
+        hard_ms,
+        auto_tp,
+    }
+}
+
 fn parse_go<'a>(
     board: &Board,
     options: &EngineOptions,
@@ -392,53 +567,21 @@ fn parse_go<'a>(
         }
     }
 
-    let (soft_time_ms, hard_time_ms) = if let Some(mt) = movetime {
-        let safe = mt.saturating_sub(15).max(10);
-        (None, Some(safe))
-    } else if infinite || depth.is_some() || max_nodes.is_some() {
-        (None, None)
-    } else {
-        let (our_time, our_inc) = match board.side {
-            Color::White => (wtime, winc),
-            Color::Black => (btime, binc),
-        };
-        if let Some(t) = our_time {
-            let mtg = movestogo.unwrap_or(30).max(1);
-            let overhead = 30u64;
-            let usable = t.saturating_sub(overhead);
-            let base = usable / mtg + (our_inc * 3) / 4;
-            let soft = base.clamp(15, (usable / 2).max(15));
-            let hard = (base * 3).clamp(soft, (usable * 4 / 5).max(soft));
-            (Some(soft), Some(hard))
-        } else {
-            (Some(1000), Some(2000))
-        }
+    let (our_time, opp_time, our_inc) = match board.side {
+        Color::White => (wtime, btime, winc),
+        Color::Black => (btime, wtime, binc),
     };
 
-    let auto_tp: u8 = if let (Some(wt), Some(bt)) = (wtime, btime) {
-        let (our_t, opp_t) = match board.side {
-            Color::White => (wt, bt),
-            Color::Black => (bt, wt),
-        };
-        let base_tp: u8 = if our_t < 10_000 {
-            85
-        } else if our_t < 30_000 {
-            65
-        } else if our_t < 60_000 {
-            45
-        } else if our_t < 180_000 {
-            20
-        } else {
-            0
-        };
-        let rel_bonus: u8 = if our_t > 0 && opp_t > our_t.saturating_mul(3) {
-            15
-        } else {
-            0
-        };
-        base_tp.saturating_add(rel_bonus).min(100)
+    let (soft_time_ms, hard_time_ms, auto_tp) = if let Some(mt) = movetime {
+        let safe = mt.saturating_sub(15).max(10);
+        (None, Some(safe), 0)
+    } else if infinite || depth.is_some() || max_nodes.is_some() {
+        (None, None, 0)
+    } else if let Some(t) = our_time {
+        let budget = compute_move_budget(t, opp_time, our_inc, 30, movestogo, board.fullmove);
+        (Some(budget.soft_ms), Some(budget.hard_ms), budget.auto_tp)
     } else {
-        0
+        (Some(1000), Some(2000), 0)
     };
 
     (
@@ -452,6 +595,7 @@ fn parse_go<'a>(
             show_wdl: options.human.show_wdl,
             live_broadcast: false,
             ponder: None,
+            ponder_budget: None,
         },
         infinite,
         ponder,
@@ -496,6 +640,13 @@ fn parse_setoption(cmd: &str, options: &mut EngineOptions) {
             if value != "<empty>" {
                 options.syzygy_path = value.to_string();
             }
+        }
+        "TelemetryLog" => {
+            options.telemetry_log = if value == "<empty>" {
+                String::new()
+            } else {
+                value.to_string()
+            };
         }
         "UCI_ShowWDL" => options.human.show_wdl = value.eq_ignore_ascii_case("true"),
         "UCI_LimitStrength" => options.human.limit_strength = value == "true",
@@ -608,7 +759,10 @@ mod tests {
         parse_setoption("setoption name MultiPV value 3", &mut options);
         parse_setoption("setoption name HumanMode value true", &mut options);
         parse_setoption("setoption name UCI_ShowWDL value true", &mut options);
-        parse_setoption("setoption name SparringFocus value TestTactics", &mut options);
+        parse_setoption(
+            "setoption name SparringFocus value TestTactics",
+            &mut options,
+        );
         parse_setoption("setoption name Style value Attack", &mut options);
 
         assert_eq!(options.multi_pv, 3);
@@ -625,7 +779,10 @@ mod tests {
             ..Default::default()
         };
         let adjusted = options.human.adjust_limits(raw.clone());
-        assert_eq!(adjusted.multi_pv, 3, "full GM strength must speed up to MultiPV=3");
+        assert_eq!(
+            adjusted.multi_pv, 3,
+            "full GM strength must speed up to MultiPV=3"
+        );
         assert!(adjusted.show_wdl);
         assert_eq!(adjusted.max_depth, 20);
 
@@ -641,7 +798,10 @@ mod tests {
     fn uci_sparring_focus_activates_human_layer_with_wdl() {
         let mut options = EngineOptions::default();
         parse_setoption("setoption name UCI_ShowWDL value True", &mut options);
-        parse_setoption("setoption name SparringFocus value TestDefense", &mut options);
+        parse_setoption(
+            "setoption name SparringFocus value TestDefense",
+            &mut options,
+        );
 
         assert!(options.human.show_wdl);
         assert!(options.human.is_active());
@@ -677,13 +837,20 @@ mod tests {
             "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6",
         )
         .unwrap();
-        let (raw_limits, is_infinite, _, _) = parse_go(&board, &options, "depth 5".split_whitespace());
+        let (raw_limits, is_infinite, _, _) =
+            parse_go(&board, &options, "depth 5".split_whitespace());
         let mut limits = options.human.adjust_limits(raw_limits);
         limits.emit_info = false;
         limits.live_broadcast =
             (options.human.is_active() && is_infinite) || options.human.broadcast_json;
-        assert_eq!(limits.multi_pv, 3, "BroadcastJson=true must search at least MultiPV=3 for Studio");
-        assert!(limits.live_broadcast, "BroadcastJson=true must enable live broadcast even when HumanMode=false");
+        assert_eq!(
+            limits.multi_pv, 3,
+            "BroadcastJson=true must search at least MultiPV=3 for Studio"
+        );
+        assert!(
+            limits.live_broadcast,
+            "BroadcastJson=true must enable live broadcast even when HumanMode=false"
+        );
 
         let tt = Arc::new(TranspositionTable::new(8));
         let stop = Arc::new(AtomicBool::new(false));
@@ -711,5 +878,54 @@ mod tests {
             "bestmove must strictly remain result.best_move when HumanMode=false"
         );
         assert!(dec.candidates.len() >= 3);
+    }
+
+    #[test]
+    fn compute_move_budget_damps_early_opening_and_caps_hard_time() {
+        // 5+3 at move 5 (opening), move 14 (early middlegame), move 25 (middlegame)
+        let opening = compute_move_budget(300_000, Some(300_000), 3_000, 120, None, 5);
+        let early_mid = compute_move_budget(300_000, Some(300_000), 3_000, 120, None, 14);
+        let mid = compute_move_budget(300_000, Some(300_000), 3_000, 120, None, 25);
+        assert!(
+            opening.soft_ms < early_mid.soft_ms,
+            "opening should spend less than early middlegame"
+        );
+        assert!(
+            early_mid.soft_ms < mid.soft_ms,
+            "early middlegame should spend less than full middlegame"
+        );
+        assert!(opening.hard_ms <= opening.soft_ms * 2 + 1);
+        assert!(mid.hard_ms <= mid.soft_ms * 2 + 1);
+
+        // Explicit UCI movestogo overrides phase-based heuristic and damping
+        let explicit = compute_move_budget(120_000, None, 0, 30, Some(10), 5);
+        let implicit = compute_move_budget(120_000, None, 0, 30, None, 5);
+        assert!(explicit.soft_ms > implicit.soft_ms);
+    }
+
+    #[test]
+    fn compute_move_budget_scales_with_clock_balance() {
+        let behind = compute_move_budget(60_000, Some(150_000), 1_000, 30, None, 25);
+        let equal = compute_move_budget(60_000, Some(60_000), 1_000, 30, None, 25);
+        let ahead = compute_move_budget(60_000, Some(30_000), 1_000, 30, None, 25);
+        assert!(
+            behind.soft_ms < equal.soft_ms,
+            "behind on clock should spend less"
+        );
+        assert!(
+            ahead.soft_ms > equal.soft_ms,
+            "ahead on clock should spend slightly more"
+        );
+        assert!(behind.soft_ms >= equal.soft_ms * 65 / 100);
+        assert!(ahead.soft_ms <= equal.soft_ms * 120 / 100);
+    }
+
+    #[test]
+    fn compute_move_budget_protects_low_time_scramble() {
+        // 2s left with 2s increment and 150ms overhead: must preserve a >= 50% safety buffer
+        let scramble = compute_move_budget(2_000, Some(30_000), 2_000, 150, None, 40);
+        let usable = 2_000 - 150;
+        assert!(scramble.soft_ms <= usable / 4);
+        assert!(scramble.hard_ms <= usable / 2);
     }
 }

@@ -224,12 +224,10 @@ fn init_magic_tables() -> MagicTables {
     let mut rook_attacks = Vec::with_capacity(102_400);
     let mut bishop_attacks = Vec::with_capacity(5_248);
 
-    let rook_entries: [MagicEntry; 64] = std::array::from_fn(|sq| {
-        find_magic(sq as u8, true, &mut rng, &mut rook_attacks)
-    });
-    let bishop_entries: [MagicEntry; 64] = std::array::from_fn(|sq| {
-        find_magic(sq as u8, false, &mut rng, &mut bishop_attacks)
-    });
+    let rook_entries: [MagicEntry; 64] =
+        std::array::from_fn(|sq| find_magic(sq as u8, true, &mut rng, &mut rook_attacks));
+    let bishop_entries: [MagicEntry; 64] =
+        std::array::from_fn(|sq| find_magic(sq as u8, false, &mut rng, &mut bishop_attacks));
 
     MagicTables {
         rook_entries,

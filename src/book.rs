@@ -64,7 +64,8 @@ pub fn polyglot_hash(board: &Board) -> u64 {
     if let Some(ep_sq) = board.ep_square {
         let us = board.side;
         let them = us.opposite();
-        if (PAWN_ATTACKS[them.index()][ep_sq as usize] & board.pieces[us.index()][Piece::Pawn.index()])
+        if (PAWN_ATTACKS[them.index()][ep_sq as usize]
+            & board.pieces[us.index()][Piece::Pawn.index()])
             != 0
         {
             h ^= POLYGLOT_RANDOM[772 + file_of(ep_sq) as usize];
@@ -133,7 +134,9 @@ pub fn probe_entries(path: &Path, board: &Board) -> Vec<(String, u16)> {
     // Binary search for lower bound of `target_key`
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
-        if file.seek(SeekFrom::Start((mid * 16) as u64)).is_err() || file.read_exact(&mut buf).is_err() {
+        if file.seek(SeekFrom::Start((mid * 16) as u64)).is_err()
+            || file.read_exact(&mut buf).is_err()
+        {
             return Vec::new();
         }
         let key = u64::from_be_bytes(buf[0..8].try_into().unwrap());
@@ -147,7 +150,9 @@ pub fn probe_entries(path: &Path, board: &Board) -> Vec<(String, u16)> {
     let mut results = Vec::new();
     let mut idx = lo;
     while idx < num_entries {
-        if file.seek(SeekFrom::Start((idx * 16) as u64)).is_err() || file.read_exact(&mut buf).is_err() {
+        if file.seek(SeekFrom::Start((idx * 16) as u64)).is_err()
+            || file.read_exact(&mut buf).is_err()
+        {
             break;
         }
         let key = u64::from_be_bytes(buf[0..8].try_into().unwrap());
@@ -222,7 +227,10 @@ mod tests {
         if path.exists() {
             let mut board = Board::startpos();
             let entries = probe_entries(path, &board);
-            assert!(!entries.is_empty(), "Expected startpos moves in books/gm2001.bin");
+            assert!(
+                !entries.is_empty(),
+                "Expected startpos moves in books/gm2001.bin"
+            );
             let mv = probe_book_move(path, &mut board, true);
             assert!(mv.is_some());
         }

@@ -70,8 +70,15 @@ impl HumanConfig {
         }
 
         let fast_clock = limits.soft_time_ms.is_some_and(|s| s < 600);
-        let min_mpv = if self.limit_strength || self.time_pressure >= 40 {
+        let scramble_clock = limits.soft_time_ms.is_some_and(|s| s < 150);
+        let min_mpv = if self.limit_strength && self.elo < 1800 {
+            6
+        } else if (self.limit_strength && self.elo < 2200) || self.time_pressure >= 40 {
             5
+        } else if self.limit_strength {
+            2
+        } else if scramble_clock && !self.broadcast_json {
+            1
         } else if fast_clock && !self.broadcast_json {
             2
         } else {
@@ -81,14 +88,12 @@ impl HumanConfig {
 
         if self.limit_strength {
             let elo_depth: u8 = match self.elo {
-                0..=999 => 2,
-                1000..=1299 => 3,
-                1300..=1599 => 4,
-                1600..=1899 => 5,
-                1900..=2149 => 6,
-                2150..=2399 => 8,
-                2400..=2649 => 10,
-                2650..=2849 => 12,
+                0..=1499 => 4,
+                1500..=1899 => 10,
+                1900..=2149 => 15,
+                2150..=2399 => 18,
+                2400..=2649 => 21,
+                2650..=2849 => 25,
                 _ => 60,
             };
             limits.max_depth = limits.max_depth.min(elo_depth);
@@ -124,12 +129,7 @@ pub fn compute_objective_wdl(cp: i32) -> (u16, u16, u16) {
 
 /// Computes practical Human Win / Draw / Loss probabilities (permille, summing to 1000).
 /// Higher sharpness, lower Elo, or heavier time pressure shrink the draw band and raise decisive chances.
-pub fn compute_human_wdl(
-    cp: i32,
-    sharpness: i32,
-    elo: i32,
-    time_pressure: i32,
-) -> (u16, u16, u16) {
+pub fn compute_human_wdl(cp: i32, sharpness: i32, elo: i32, time_pressure: i32) -> (u16, u16, u16) {
     if cp > MATE_THRESHOLD {
         return (1000, 0, 0);
     }
@@ -265,7 +265,10 @@ pub fn decide_human_move(
     let tp = config.time_pressure as i32;
     let sharp_sparring = !config.limit_strength
         && config.style != "Defense"
-        && matches!(config.sparring_focus.as_str(), "TestTactics" | "TestDefense");
+        && matches!(
+            config.sparring_focus.as_str(),
+            "TestTactics" | "TestDefense"
+        );
     let risk_factor_pct = (match config.style.as_str() {
         "Defense" => 145,
         "Practical" => 125,
@@ -276,16 +279,17 @@ pub fn decide_human_move(
         - if sharp_sparring { 20 } else { 0 })
     .max(50);
 
-    let opp_pressure_factor_pct = match config.style.as_str() {
-        "Attack" => 135,
-        "Practical" => 120,
-        "Defense" => 75,
-        _ => 105,
-    } + if config.sparring_focus == "TestDefense" || config.sparring_focus == "TestTactics" {
-        40
-    } else {
-        0
-    };
+    let opp_pressure_factor_pct =
+        match config.style.as_str() {
+            "Attack" => 135,
+            "Practical" => 120,
+            "Defense" => 75,
+            _ => 105,
+        } + if config.sparring_focus == "TestDefense" || config.sparring_focus == "TestTactics" {
+            40
+        } else {
+            0
+        };
 
     let top_obj_cp = result.pv_lines[0].score;
     let top_depth = result.pv_lines[0].depth;
@@ -296,8 +300,12 @@ pub fn decide_human_move(
             && result.pv_lines[1].depth >= top_depth
             && top_obj_cp.abs() <= MATE_THRESHOLD
             && (top_obj_cp - result.pv_lines[1].score) <= GM_MAX_DROP_CP);
-    // For live intermediate updates during `go infinite`, limit risk probes to top 3 candidates for speed
-    let max_candidates = if live_update { 3 } else { result.pv_lines.len() };
+    // For live intermediate updates or fast time controls, limit risk probes to top 3 candidates for speed
+    let max_candidates = if live_update || (config.limit_strength && result.nodes < 80_000) {
+        3
+    } else {
+        result.pv_lines.len()
+    };
 
     for line in result.pv_lines.iter().take(max_candidates) {
         let mv = line.mv;
@@ -414,7 +422,7 @@ pub fn decide_human_move(
             }
         };
         let opp_pressure_bonus =
-            (((opp_gap - 45).max(0).min(240) / 6) * opp_pressure_factor_pct) / 100;
+            (((opp_gap - 45).clamp(0, 240) / 6) * opp_pressure_factor_pct) / 100;
 
         // Clean technical conversion bonus when clearly winning (>= +200 cp)
         let conversion_bonus = if obj >= 200 && !sharp_sparring {
@@ -580,8 +588,7 @@ fn probe_move_risk(
         emit_info: false,
         ..Default::default()
     };
-    let mut opp_searcher =
-        Searcher::new(tt, *weights, opp_limits, stop.clone(), nodes.clone(), 0);
+    let mut opp_searcher = Searcher::new(tt, *weights, opp_limits, stop.clone(), nodes.clone(), 0);
     let opp_res = opp_searcher.search(board, None);
 
     let opp_gap = if opp_res.pv_lines.len() >= 2 {
@@ -632,8 +639,8 @@ fn compute_style_bonus(
     let enemy_king = board.king_square(board.side.opposite());
     let ek_f = file_of(enemy_king) as i32;
     let ek_r = rank_of(enemy_king) as i32;
-    let from_dist = (file_of(mv.from_sq()) as i32 - ek_f).abs()
-        + (rank_of(mv.from_sq()) as i32 - ek_r).abs();
+    let from_dist =
+        (file_of(mv.from_sq()) as i32 - ek_f).abs() + (rank_of(mv.from_sq()) as i32 - ek_r).abs();
     let to_dist =
         (file_of(mv.to_sq()) as i32 - ek_f).abs() + (rank_of(mv.to_sq()) as i32 - ek_r).abs();
     let approaches_king = (from_dist - to_dist).max(0);
@@ -795,8 +802,7 @@ pub fn select_move(
     }
 
     let elo_temp = if config.limit_strength {
-        let gap = (2750i32 - config.elo as i32).max(0) as f64;
-        (gap * gap) / 28_000.0 + 8.0
+        elo_temperature(config.elo)
     } else {
         0.0
     };
@@ -809,25 +815,36 @@ pub fn select_move(
 
     let top_prac = reports[0].practical_cp;
     let max_drop = if config.limit_strength {
-        match config.elo {
-            0..=1099 => 450,
-            1100..=1499 => 280,
-            1500..=1899 => 170,
-            1900..=2299 => 100,
-            2300..=2849 => 55,
-            _ => 20,
-        }
+        elo_max_drop_cp(config.elo)
     } else {
         110
     };
 
-    let eligible: Vec<&CandidateReport> = reports
+    let guard_forced_mate = (!config.limit_strength || config.elo >= 1200)
+        && reports.iter().any(|r| r.objective_cp >= -MATE_THRESHOLD);
+
+    let mut eligible: Vec<&CandidateReport> = reports
         .iter()
-        .filter(|r| top_prac - r.practical_cp <= max_drop)
+        .filter(|r| {
+            let obj_ok = if obj_best.objective_cp > MATE_THRESHOLD {
+                r.objective_cp > MATE_THRESHOLD
+            } else if obj_best.objective_cp < -MATE_THRESHOLD {
+                true
+            } else {
+                obj_best.objective_cp - r.objective_cp <= max_drop
+            };
+            obj_ok
+                && top_prac - r.practical_cp <= max_drop
+                && (!guard_forced_mate || r.objective_cp >= -MATE_THRESHOLD)
+        })
         .collect();
 
+    if eligible.is_empty() {
+        eligible.push(obj_best);
+    }
+
     if eligible.len() <= 1 || temp < 5.0 {
-        return reports[0].mv;
+        return eligible[0].mv;
     }
 
     let mut weights = Vec::with_capacity(eligible.len());
@@ -848,6 +865,24 @@ pub fn select_move(
         }
     }
     eligible[0].mv
+}
+
+fn elo_temperature(elo: u16) -> f64 {
+    let clamped = elo.clamp(800, 3000) as f64;
+    if clamped >= 2400.0 {
+        return 4.0;
+    }
+    let t = (2400.0 - clamped) / 1000.0;
+    4.0 + 42.0 * t.powf(3.2)
+}
+
+fn elo_max_drop_cp(elo: u16) -> i32 {
+    let clamped = elo.clamp(800, 3000) as f64;
+    if clamped >= 2400.0 {
+        return 15;
+    }
+    let t = (2400.0 - clamped) / 1000.0;
+    (15.0 + 185.0 * t.powf(2.6)).round() as i32
 }
 
 fn pseudo_random_unit(salt: u64) -> f64 {
@@ -893,7 +928,41 @@ fn escape_json_str(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// Formats a 100% backwards-compatible `SHAMATA_JSON` payload with additive v0.18 robustness telemetry.
+fn build_studio_headline(
+    config: &HumanConfig,
+    raw: &SearchResult,
+    reports: &[CandidateReport],
+    chosen: Move,
+    sharpness: i32,
+) -> String {
+    let sl = sharpness_label(sharpness);
+    let eng_uci = raw.best_move.to_uci();
+    let ch_uci = chosen.to_uci();
+    let chosen_rep = reports
+        .iter()
+        .find(|r| r.mv == chosen)
+        .or_else(|| reports.first());
+    let reason = chosen_rep.map_or("", |r| r.reason.as_str());
+
+    if !config.human_mode {
+        if chosen != raw.best_move {
+            format!("Objective plays {eng_uci} ({sl}); HumanGM recommends {ch_uci} ({reason}).")
+        } else {
+            format!("Objective top move {eng_uci} aligns with HumanGM ({sl} position).")
+        }
+    } else if chosen != raw.best_move {
+        format!("HumanGM chooses {ch_uci} over {eng_uci}: {reason}")
+    } else if let Some(ch) = chosen_rep {
+        format!(
+            "HumanGM confirms {ch_uci} ({sl}, {} risk).",
+            risk_label(ch.risk_score)
+        )
+    } else {
+        format!("HumanGM plays {ch_uci} ({sl}).")
+    }
+}
+
+/// Formats a 100% backwards-compatible `SHAMATA_JSON` payload with additive v0.18/v0.19 Studio telemetry.
 #[allow(clippy::too_many_arguments)]
 pub fn format_shamata_json(
     config: &HumanConfig,
@@ -907,11 +976,24 @@ pub fn format_shamata_json(
 ) -> String {
     let cands: Vec<String> = reports
         .iter()
-        .take(3)
+        .take(6)
         .map(|r| {
+            let pv_moves: Vec<String> = raw
+                .pv_lines
+                .iter()
+                .find(|l| l.mv == r.mv)
+                .map(|l| {
+                    l.pv.iter()
+                        .take(8)
+                        .filter(|&&m| m != Move::NONE)
+                        .map(|m| format!("\"{}\"", m.to_uci()))
+                        .collect()
+                })
+                .unwrap_or_default();
             format!(
-                "{{\"move\":\"{}\",\"obj_cp\":{},\"practical_cp\":{},\"risk\":{},\"fragility\":{},\"volatility_cp\":{},\"depth_jump\":{},\"own_gap\":{},\"opp_gap\":{},\"root_nodes\":{},\"computer_move\":{},\"reason\":\"{}\"}}",
+                "{{\"move\":\"{}\",\"depth\":{},\"obj_cp\":{},\"practical_cp\":{},\"risk\":{},\"fragility\":{},\"volatility_cp\":{},\"depth_jump\":{},\"own_gap\":{},\"opp_gap\":{},\"root_nodes\":{},\"trades_queen\":{},\"computer_move\":{},\"pv\":[{}],\"reason\":\"{}\"}}",
                 r.mv.to_uci(),
+                r.depth,
                 r.objective_cp,
                 r.practical_cp,
                 r.risk_score,
@@ -921,15 +1003,19 @@ pub fn format_shamata_json(
                 r.own_only_move_gap,
                 r.opp_only_move_gap,
                 r.root_nodes,
+                r.trades_queen,
                 r.is_computer_move,
+                pv_moves.join(","),
                 escape_json_str(&r.reason)
             )
         })
         .collect();
+    let headline = build_studio_headline(config, raw, reports, chosen, sharpness);
     format!(
-        "{{\"live\":{},\"depth\":{},\"sharpness\":{},\"sharpness_label\":\"{}\",\"obj_wdl\":[{},{},{}],\"human_wdl\":[{},{},{}],\"engine_move\":\"{}\",\"human_move\":\"{}\",\"human_mode\":{},\"style\":\"{}\",\"time_pressure\":{},\"candidates\":[{}]}}",
+        "{{\"live\":{},\"depth\":{},\"nodes\":{},\"sharpness\":{},\"sharpness_label\":\"{}\",\"obj_wdl\":[{},{},{}],\"human_wdl\":[{},{},{}],\"engine_move\":\"{}\",\"human_move\":\"{}\",\"human_mode\":{},\"style\":\"{}\",\"time_pressure\":{},\"limit_strength\":{},\"elo\":{},\"sparring_focus\":\"{}\",\"headline\":\"{}\",\"candidates\":[{}]}}",
         live_update,
         raw.depth,
+        raw.nodes,
         sharpness,
         sharpness_label(sharpness),
         obj_wdl.0,
@@ -943,6 +1029,10 @@ pub fn format_shamata_json(
         config.human_mode,
         escape_json_str(&config.style),
         config.time_pressure,
+        config.limit_strength,
+        config.elo,
+        escape_json_str(&config.sparring_focus),
+        escape_json_str(&headline),
         cands.join(",")
     )
 }
@@ -958,7 +1048,11 @@ fn emit_commentator_report(
     human_wdl: (u16, u16, u16),
     live_update: bool,
 ) {
-    let tag = if live_update { "ShamataLive" } else { "Shamata" };
+    let tag = if live_update {
+        "ShamataLive"
+    } else {
+        "Shamata"
+    };
     let mode = if config.limit_strength {
         format!("Sparring(Elo {})", config.elo)
     } else if config.is_active() {
@@ -1033,7 +1127,11 @@ fn emit_commentator_report(
                 ob.fragility_score
             );
         }
-    } else if let Some(ch) = reports.iter().find(|r| r.mv == chosen).or_else(|| reports.first()) {
+    } else if let Some(ch) = reports
+        .iter()
+        .find(|r| r.mv == chosen)
+        .or_else(|| reports.first())
+    {
         println!(
             "info string Shamata Choice: {} - Objective top move is also practically sound (Risk: {})",
             chosen.to_uci(),
@@ -1082,7 +1180,11 @@ mod tests {
             let pos = compute_objective_wdl(cp);
             let neg = compute_objective_wdl(-cp);
             assert_eq!(pos.0 + pos.1 + pos.2, 1000, "objective sum != 1000 at {cp}");
-            assert_eq!(neg.0 + neg.1 + neg.2, 1000, "objective sum != 1000 at -{cp}");
+            assert_eq!(
+                neg.0 + neg.1 + neg.2,
+                1000,
+                "objective sum != 1000 at -{cp}"
+            );
             assert_eq!(pos.0, neg.2, "win/loss asymmetry at {cp}");
             assert_eq!(pos.1, neg.1, "draw asymmetry at {cp}");
             assert_eq!(pos.2, neg.0, "loss/win asymmetry at {cp}");
@@ -1097,15 +1199,30 @@ mod tests {
 
         let w0 = compute_objective_wdl(0);
         assert_eq!(w0.0, w0.2);
-        assert!((700..=800).contains(&w0.1), "0 cp draw out of range: {w0:?}");
+        assert!(
+            (700..=800).contains(&w0.1),
+            "0 cp draw out of range: {w0:?}"
+        );
 
         let w75 = compute_objective_wdl(75);
-        assert!((300..=400).contains(&w75.0), "75 cp win out of range: {w75:?}");
-        assert!((550..=660).contains(&w75.1), "75 cp draw out of range: {w75:?}");
+        assert!(
+            (300..=400).contains(&w75.0),
+            "75 cp win out of range: {w75:?}"
+        );
+        assert!(
+            (550..=660).contains(&w75.1),
+            "75 cp draw out of range: {w75:?}"
+        );
 
         let w150 = compute_objective_wdl(150);
-        assert!((580..=700).contains(&w150.0), "150 cp win out of range: {w150:?}");
-        assert!((280..=400).contains(&w150.1), "150 cp draw out of range: {w150:?}");
+        assert!(
+            (580..=700).contains(&w150.0),
+            "150 cp win out of range: {w150:?}"
+        );
+        assert!(
+            (280..=400).contains(&w150.1),
+            "150 cp draw out of range: {w150:?}"
+        );
 
         let w300 = compute_objective_wdl(300);
         assert!(w300.0 >= 920, "300 cp win too low: {w300:?}");
@@ -1117,10 +1234,9 @@ mod tests {
 
     #[test]
     fn commentator_mode_produces_candidates_and_sharpness() {
-        let mut board = Board::from_fen(
-            "r1bqk2r/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 b kq - 2 7",
-        )
-        .unwrap();
+        let mut board =
+            Board::from_fen("r1bqk2r/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 b kq - 2 7")
+                .unwrap();
         let tt = TranspositionTable::new(8);
         let stop = Arc::new(AtomicBool::new(false));
         let nodes = Arc::new(AtomicU64::new(0));
@@ -1147,8 +1263,7 @@ mod tests {
 
     #[test]
     fn test_endgame_focus_rewards_queen_trade() {
-        let mut board =
-            Board::from_fen("4k3/ppp2ppp/8/8/3q4/8/PPP2PPP/3Q2K1 w - - 0 1").unwrap();
+        let mut board = Board::from_fen("4k3/ppp2ppp/8/8/3q4/8/PPP2PPP/3Q2K1 w - - 0 1").unwrap();
         let tt = TranspositionTable::new(4);
         let stop = Arc::new(AtomicBool::new(false));
         let nodes = Arc::new(AtomicU64::new(0));
@@ -1173,10 +1288,9 @@ mod tests {
     #[test]
     fn practical_mode_prefers_solid_move_over_deep_computer_tightrope() {
         // STS #6: e4e5 is a deep tactical computer move while d1f3 / d1d2 is a solid alternative
-        let mut board = Board::from_fen(
-            "r1bq1rk1/pp2bppp/2n1pn2/3p4/3P4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 0 9",
-        )
-        .unwrap();
+        let mut board =
+            Board::from_fen("r1bq1rk1/pp2bppp/2n1pn2/3p4/3P4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 0 9")
+                .unwrap();
         let tt = TranspositionTable::new(8);
         let stop = Arc::new(AtomicBool::new(false));
         let nodes = Arc::new(AtomicU64::new(0));
@@ -1237,7 +1351,10 @@ mod tests {
                     show_wdl: cfg.show_wdl,
                     ..Default::default()
                 });
-                assert_eq!(adj.max_depth, 20, "depth must remain uncapped for d18-d24 sparring");
+                assert_eq!(
+                    adj.max_depth, 20,
+                    "depth must remain uncapped for d18-d24 sparring"
+                );
                 assert_eq!(adj.multi_pv, 3, "full GM strength uses MultiPV=3");
                 assert!(adj.show_wdl);
 
@@ -1293,10 +1410,9 @@ mod tests {
     fn human_mode_never_gives_away_tactical_win_or_exceeds_25cp_band() {
         // 1. Live board with a clear winning tactical capture (undefended knight on e5)
         // and a forced mate position (Qxf7#)
-        let mut board = Board::from_fen(
-            "r1bqkb1r/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 2 4",
-        )
-        .unwrap();
+        let mut board =
+            Board::from_fen("r1bqkb1r/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 2 4")
+                .unwrap();
         let mut win_board =
             Board::from_fen("r1bqkb1r/pppp1ppp/8/4n3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 4")
                 .unwrap();
@@ -1315,9 +1431,14 @@ mod tests {
             ..Default::default()
         });
         let weights = StyleWeights::default();
-        let mut searcher = Searcher::new(&tt, weights, limits.clone(), stop.clone(), nodes.clone(), 0);
+        let mut searcher =
+            Searcher::new(&tt, weights, limits.clone(), stop.clone(), nodes.clone(), 0);
         let res = searcher.search(&mut win_board, None);
-        assert_eq!(res.best_move.to_uci(), "f3e5", "engine must see free knight");
+        assert_eq!(
+            res.best_move.to_uci(),
+            "f3e5",
+            "engine must see free knight"
+        );
         let decision = decide_human_move(&mut win_board, &res, &tt, &cfg, &weights, false);
         assert_eq!(
             decision.chosen_move.to_uci(),
@@ -1389,10 +1510,9 @@ mod tests {
 
     #[test]
     fn shamata_json_is_valid_backwards_compatible_and_additive() {
-        let mut board = Board::from_fen(
-            "r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 2 8",
-        )
-        .unwrap();
+        let mut board =
+            Board::from_fen("r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 2 8")
+                .unwrap();
         let tt = TranspositionTable::new(8);
         let stop = Arc::new(AtomicBool::new(false));
         let nodes = Arc::new(AtomicU64::new(0));
@@ -1454,7 +1574,10 @@ mod tests {
                 assert!(brace_depth >= 0 && bracket_depth >= 0);
             }
         }
-        assert!(!in_str && brace_depth == 0 && bracket_depth == 0, "malformed JSON: {json}");
+        assert!(
+            !in_str && brace_depth == 0 && bracket_depth == 0,
+            "malformed JSON: {json}"
+        );
 
         // 100% of v0.17 top-level keys must exist unchanged
         for legacy_key in [
@@ -1470,7 +1593,10 @@ mod tests {
             "\"time_pressure\":0",
             "\"candidates\":[",
         ] {
-            assert!(json.contains(legacy_key), "missing legacy key {legacy_key} in {json}");
+            assert!(
+                json.contains(legacy_key),
+                "missing legacy key {legacy_key} in {json}"
+            );
         }
 
         // 100% of v0.17 candidate keys + new v0.18 additive keys must exist
@@ -1489,8 +1615,50 @@ mod tests {
             "\"volatility_cp\":",
             "\"fragility\":",
             "\"root_nodes\":",
+            // Additive v0.19 Studio Analyst keys:
+            "\"nodes\":",
+            "\"limit_strength\":false",
+            "\"elo\":",
+            "\"sparring_focus\":\"Normal\"",
+            "\"headline\":\"",
+            "\"depth\":",
+            "\"trades_queen\":",
+            "\"pv\":[",
         ] {
-            assert!(json.contains(cand_key), "missing candidate/additive key {cand_key} in {json}");
+            assert!(
+                json.contains(cand_key),
+                "missing candidate/additive key {cand_key} in {json}"
+            );
         }
+    }
+
+    #[test]
+    fn elo_calibration_is_smooth_monotonic_and_guards_mates() {
+        let mut prev_temp = f64::MAX;
+        let mut prev_drop = i32::MAX;
+        for elo in (800..=2900).step_by(100) {
+            let t = elo_temperature(elo);
+            let d = elo_max_drop_cp(elo);
+            assert!(
+                t <= prev_temp,
+                "temp must decrease monotonically at elo {elo}"
+            );
+            assert!(
+                d <= prev_drop,
+                "max_drop must decrease monotonically at elo {elo}"
+            );
+            prev_temp = t;
+            prev_drop = d;
+        }
+
+        let low_cfg = HumanConfig {
+            human_mode: true,
+            limit_strength: true,
+            elo: 900,
+            ..Default::default()
+        };
+        let low_lim = low_cfg.adjust_limits(SearchLimits::default());
+        assert!(low_lim.multi_pv >= 6);
+        assert!(low_lim.max_depth >= 4);
     }
 }

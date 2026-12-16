@@ -299,6 +299,32 @@ impl Board {
         false
     }
 
+    /// Search-tree repetition check:
+    /// - Returns `true` on a 2-fold repetition within the active search tree (`back <= ply`), OR
+    /// - Returns `true` on an actual 3-fold repetition (`>= 2` prior matches) when counting pre-root game history.
+    pub fn is_search_repetition(&self, ply: usize) -> bool {
+        let len = self.history.len();
+        if len < 5 || self.halfmove < 4 {
+            return false;
+        }
+        let max_back = (self.halfmove as usize).min(len - 1);
+        let mut hits = 0u8;
+        let mut back = 2;
+        while back <= max_back {
+            if self.history[len - 1 - back] == self.hash {
+                if back <= ply {
+                    return true;
+                }
+                hits += 1;
+                if hits >= 2 {
+                    return true;
+                }
+            }
+            back += 2;
+        }
+        false
+    }
+
     pub fn is_insufficient_material(&self) -> bool {
         let pawns_heavy = self.pieces[0][Piece::Pawn.index()]
             | self.pieces[1][Piece::Pawn.index()]
@@ -313,7 +339,7 @@ impl Board {
             | self.pieces[0][Piece::Bishop.index()]
             | self.pieces[1][Piece::Knight.index()]
             | self.pieces[1][Piece::Bishop.index()])
-            .count_ones();
+        .count_ones();
         minors <= 1
     }
 
@@ -340,10 +366,7 @@ impl Board {
         }
         let ortho_sliders =
             self.pieces[c][Piece::Rook.index()] | self.pieces[c][Piece::Queen.index()];
-        if (rook_attacks(sq, occ) & ortho_sliders) != 0 {
-            return true;
-        }
-        false
+        (rook_attacks(sq, occ) & ortho_sliders) != 0
     }
 
     #[inline(always)]
@@ -579,10 +602,18 @@ impl Board {
         if self.castling == 0 {
             s.push('-');
         } else {
-            if (self.castling & CASTLE_WK) != 0 { s.push('K'); }
-            if (self.castling & CASTLE_WQ) != 0 { s.push('Q'); }
-            if (self.castling & CASTLE_BK) != 0 { s.push('k'); }
-            if (self.castling & CASTLE_BQ) != 0 { s.push('q'); }
+            if (self.castling & CASTLE_WK) != 0 {
+                s.push('K');
+            }
+            if (self.castling & CASTLE_WQ) != 0 {
+                s.push('Q');
+            }
+            if (self.castling & CASTLE_BK) != 0 {
+                s.push('k');
+            }
+            if (self.castling & CASTLE_BQ) != 0 {
+                s.push('q');
+            }
         }
         s.push(' ');
         if let Some(ep) = self.ep_square {
@@ -601,7 +632,8 @@ impl Board {
 
     #[allow(dead_code)]
     pub fn ep_uci(&self) -> String {
-        self.ep_square.map_or_else(|| "-".to_string(), square_to_uci)
+        self.ep_square
+            .map_or_else(|| "-".to_string(), square_to_uci)
     }
 
     #[allow(dead_code)]
@@ -659,7 +691,10 @@ mod tests {
         ];
         for fen in fens {
             let mut board = Board::from_fen(fen).unwrap();
-            assert_eq!((board.psqt_mg, board.psqt_eg, board.phase), board.compute_psqt_phase());
+            assert_eq!(
+                (board.psqt_mg, board.psqt_eg, board.phase),
+                board.compute_psqt_phase()
+            );
             let moves = generate_legal_moves(&mut board);
             for mv in moves {
                 let undo = board.make_move(mv).unwrap();
@@ -671,7 +706,10 @@ mod tests {
                     fen
                 );
                 board.unmake_move(mv, undo);
-                assert_eq!((board.psqt_mg, board.psqt_eg, board.phase), board.compute_psqt_phase());
+                assert_eq!(
+                    (board.psqt_mg, board.psqt_eg, board.phase),
+                    board.compute_psqt_phase()
+                );
             }
         }
     }

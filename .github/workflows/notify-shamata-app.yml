@@ -6,6 +6,7 @@ on:
 
 jobs:
   notify-shamata-app:
+    if: ${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, '-rc') }}
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Shamata App sync workflow

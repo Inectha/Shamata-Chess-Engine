@@ -109,7 +109,9 @@ impl UciEngine {
                 .read_line(&mut line)
                 .map_err(|e| format!("Read error: {e}"))?;
             if n == 0 {
-                return Err(format!("Engine exited unexpectedly while waiting for '{token}'"));
+                return Err(format!(
+                    "Engine exited unexpectedly while waiting for '{token}'"
+                ));
             }
             if line.trim() == token {
                 return Ok(());
@@ -123,7 +125,12 @@ impl UciEngine {
         self.wait_for("readyok")
     }
 
-    fn go_movetime(&mut self, fen: &str, moves: &[String], movetime_ms: u64) -> Result<String, String> {
+    fn go_movetime(
+        &mut self,
+        fen: &str,
+        moves: &[String],
+        movetime_ms: u64,
+    ) -> Result<String, String> {
         self.set_position(fen, moves)?;
         self.send(&format!("go movetime {movetime_ms}"))?;
         self.read_bestmove()
@@ -694,7 +701,8 @@ fn play_game(
 
 fn run_tactics(engine_path: &str, movetime_ms: u64, suite_path: &str) {
     let content = fs::read_to_string(suite_path).expect("failed to read tactics file");
-    let mut engine = UciEngine::spawn(engine_path, 32, 1, None, false).expect("failed to start engine");
+    let mut engine =
+        UciEngine::spawn(engine_path, 32, 1, None, false).expect("failed to start engine");
 
     let mut total = 0usize;
     let mut solved = 0usize;
@@ -789,10 +797,10 @@ fn sprt_llr(wins: u32, draws: u32, losses: u32, elo0: f64, elo1: f64) -> f64 {
     n * ((s - s0).powi(2) - (s - s1).powi(2)) / (2.0 * var)
 }
 
-fn print_stats(wins: u32, draws: u32, losses: u32, sprt: Option<SprtConfig>) {
+fn format_stats(wins: u32, draws: u32, losses: u32, sprt: Option<SprtConfig>) -> Option<String> {
     let total = (wins + draws + losses) as f64;
     if total == 0.0 {
-        return;
+        return None;
     }
     let score = (wins as f64 + 0.5 * draws as f64) / total;
     let clamped = score.clamp(0.001, 0.999);
@@ -802,7 +810,8 @@ fn print_stats(wins: u32, draws: u32, losses: u32, sprt: Option<SprtConfig>) {
     let w_p = wins as f64 / total;
     let d_p = draws as f64 / total;
     let l_p = losses as f64 / total;
-    let var = w_p * (1.0 - score).powi(2) + d_p * (0.5 - score).powi(2) + l_p * (0.0 - score).powi(2);
+    let var =
+        w_p * (1.0 - score).powi(2) + d_p * (0.5 - score).powi(2) + l_p * (0.0 - score).powi(2);
     let se = (var / total).sqrt();
     let elo_lo = -400.0 * (1.0 / (score - 1.96 * se).clamp(0.001, 0.999) - 1.0).log10();
     let elo_hi = -400.0 * (1.0 / (score + 1.96 * se).clamp(0.001, 0.999) - 1.0).log10();
@@ -819,7 +828,7 @@ fn print_stats(wins: u32, draws: u32, losses: u32, sprt: Option<SprtConfig>) {
     if let Some(cfg) = sprt {
         let llr = sprt_llr(wins, draws, losses, cfg.elo0, cfg.elo1);
         let (lo, hi) = cfg.bounds();
-        println!(
+        Some(format!(
             "Score: +{wins} ={draws} -{losses} ({:.1}%) | Elo: {:+.1} +/- {:.1} | LOS: {:.1}% | LLR: {:+.2} [{:.2}, {:.2}]",
             score * 100.0,
             elo,
@@ -828,15 +837,21 @@ fn print_stats(wins: u32, draws: u32, losses: u32, sprt: Option<SprtConfig>) {
             llr,
             lo,
             hi
-        );
+        ))
     } else {
-        println!(
+        Some(format!(
             "Score: +{wins} ={draws} -{losses} ({:.1}%) | Elo: {:+.1} +/- {:.1} | LOS: {:.1}%",
             score * 100.0,
             elo,
             err,
             los
-        );
+        ))
+    }
+}
+
+fn print_stats(wins: u32, draws: u32, losses: u32, sprt: Option<SprtConfig>) {
+    if let Some(line) = format_stats(wins, draws, losses, sprt) {
+        println!("{line}");
     }
 }
 
@@ -854,6 +869,7 @@ fn run_match(
     concurrency: usize,
     sprt: Option<SprtConfig>,
     human_a: bool,
+    elo_a: Option<u16>,
 ) {
     let openings: Vec<String> = fs::read_to_string(openings_path)
         .expect("failed to read openings file")
@@ -868,24 +884,34 @@ fn run_match(
     let mut draws = 0u32;
     let mut losses = 0u32;
     let mut pgn_file = File::create("tools/last_match.pgn").ok();
+    // Keep Texel tuner's tools/all_matches.pgn clean of deliberate low-Elo HumanMode mistakes.
+    let archive_pgn_path = if human_a || elo_a.is_some() || elo_b.is_some() {
+        "tools/human_calibration_matches.pgn"
+    } else {
+        "tools/all_matches.pgn"
+    };
     let mut all_pgn_file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open("tools/all_matches.pgn")
+        .open(archive_pgn_path)
         .ok();
 
     let b_label = match elo_b {
         Some(e) => format!("{engine_b_path} @ Elo {e}"),
         None => engine_b_path.to_string(),
     };
+    let a_label = match elo_a {
+        Some(e) => format!("{engine_a_path} @ Elo {e}"),
+        None => engine_a_path.to_string(),
+    };
     if let Some(cfg) = sprt {
         println!(
-            "=== Shamata Arena SPRT: A ({engine_a_path}, T={threads_a}, Book={book_a}, Human={human_a}) vs B ({b_label}) | H0={:+.1}, H1={:+.1} | max {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ===",
+            "=== Shamata Arena SPRT: A ({a_label}, T={threads_a}, Book={book_a}, Human={human_a}) vs B ({b_label}) | H0={:+.1}, H1={:+.1} | max {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ===",
             cfg.elo0, cfg.elo1
         );
     } else {
         println!(
-            "=== Shamata Arena Match: A ({engine_a_path}, T={threads_a}, Book={book_a}, Human={human_a}) vs B ({b_label}) | {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ==="
+            "=== Shamata Arena Match: A ({a_label}, T={threads_a}, Book={book_a}, Human={human_a}) vs B ({b_label}) | {num_games} games @ {base_ms}+{inc_ms}ms | C={workers} ==="
         );
     }
 
@@ -900,7 +926,7 @@ fn run_match(
             let next_game = &next_game;
             let stop_flag = &stop_flag;
             s.spawn(move || {
-                let mut eng_a = UciEngine::spawn(engine_a_path, 64, threads_a, None, book_a)
+                let mut eng_a = UciEngine::spawn(engine_a_path, 64, threads_a, elo_a, book_a)
                     .expect("failed to spawn Engine A");
                 if human_a {
                     eng_a
@@ -909,7 +935,10 @@ fn run_match(
                 }
                 let mut eng_b = UciEngine::spawn(engine_b_path, 64, 1, elo_b, false)
                     .expect("failed to spawn Engine B");
-                let a_display = eng_a.name.clone();
+                let a_display = match elo_a {
+                    Some(e) => format!("{} (Elo {e})", eng_a.name),
+                    None => eng_a.name.clone(),
+                };
                 let b_display = match elo_b {
                     Some(e) => format!("{} (Elo {e})", eng_b.name),
                     None => eng_b.name.clone(),
@@ -921,13 +950,11 @@ fn run_match(
                         break;
                     }
                     let fen = &openings[(g / 2) % openings.len()];
-                    let a_is_white = g % 2 == 0;
+                    let a_is_white = g.is_multiple_of(2);
                     let (res, reason, moves) = if a_is_white {
-                        play_game(&mut eng_a, &mut eng_b, fen, base_ms, inc_ms)
-                            .expect("game error")
+                        play_game(&mut eng_a, &mut eng_b, fen, base_ms, inc_ms).expect("game error")
                     } else {
-                        play_game(&mut eng_b, &mut eng_a, fen, base_ms, inc_ms)
-                            .expect("game error")
+                        play_game(&mut eng_b, &mut eng_a, fen, base_ms, inc_ms).expect("game error")
                     };
                     if tx
                         .send((g, res, reason, moves, a_display.clone(), b_display.clone()))
@@ -1023,7 +1050,7 @@ fn run_match(
                 }
             }
 
-            if completed % 4 == 0 || completed == num_games || sprt_verdict.is_some() {
+            if completed.is_multiple_of(4) || completed == num_games || sprt_verdict.is_some() {
                 print_stats(wins, draws, losses, sprt);
             }
         }
@@ -1032,6 +1059,28 @@ fn run_match(
             println!("=== SPRT Result: {verdict} after {completed} games ===");
         } else if sprt.is_some() {
             println!("=== SPRT Result: INCONCLUSIVE after {completed} games ===");
+        }
+
+        if let Some(stats_line) = format_stats(wins, draws, losses, sprt) {
+            let _ = fs::create_dir_all("data/lichess_games");
+            if let Ok(mut logf) = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("data/lichess_games/arena_matches.log")
+            {
+                let ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                let verdict_str = sprt_verdict.unwrap_or(if sprt.is_some() {
+                    "INCONCLUSIVE"
+                } else {
+                    "MATCH"
+                });
+                let _ = writeln!(
+                    logf,
+                    "[ts={ts}] [{verdict_str}] A({a_label}, Human={human_a}) vs B({b_label}) | {completed}/{num_games} @ {base_ms}+{inc_ms}ms | {stats_line}"
+                );
+            }
         }
     });
 }
@@ -1060,7 +1109,9 @@ fn run_texel_tune(num_games: usize, epochs: usize, openings_path: &str) {
         .filter(|s| !s.is_empty() && !s.starts_with('#'))
         .collect();
 
-    println!("=== Shamata Texel Tuner: Generating quiet positions from {num_games} self-play games ===");
+    println!(
+        "=== Shamata Texel Tuner: Generating quiet positions from {num_games} self-play games ==="
+    );
     let start = Instant::now();
     let tt = Arc::new(TranspositionTable::new(16));
     let stop = Arc::new(AtomicBool::new(false));
@@ -1213,7 +1264,8 @@ fn extract_quoted_tag<'a>(line: &'a str, tag: &str) -> Option<&'a str> {
 
 fn run_sts(engine_path: &str, movetime_ms: u64, sts_path: &str, max_per_theme: usize) {
     let content = fs::read_to_string(sts_path).expect("failed to read STS EPD file");
-    let mut eng = UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
+    let mut eng =
+        UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
 
     let mut theme_stats: BTreeMap<String, (u32, u32, usize)> = BTreeMap::new();
     let mut total_pts = 0u32;
@@ -1226,9 +1278,15 @@ fn run_sts(engine_path: &str, movetime_ms: u64, sts_path: &str, max_per_theme: u
         if line.is_empty() {
             continue;
         }
-        let Some(id_str) = extract_quoted_tag(line, "id ") else { continue };
-        let Some(c8) = extract_quoted_tag(line, "c8 ") else { continue };
-        let Some(c9) = extract_quoted_tag(line, "c9 ") else { continue };
+        let Some(id_str) = extract_quoted_tag(line, "id ") else {
+            continue;
+        };
+        let Some(c8) = extract_quoted_tag(line, "c8 ") else {
+            continue;
+        };
+        let Some(c9) = extract_quoted_tag(line, "c9 ") else {
+            continue;
+        };
 
         let theme = id_str
             .split(')')
@@ -1286,11 +1344,12 @@ fn run_sts(engine_path: &str, movetime_ms: u64, sts_path: &str, max_per_theme: u
     );
     for (theme, (pts, max_p, cnt)) in &theme_stats {
         let tpct = (*pts as f64) * 100.0 / (*max_p).max(1) as f64;
-        println!("  {:<30} | {:4}/{:4} ({:5.1}%) [{cnt} pos]", theme, pts, max_p, tpct);
+        println!(
+            "  {:<30} | {:4}/{:4} ({:5.1}%) [{cnt} pos]",
+            theme, pts, max_p, tpct
+        );
     }
-    println!(
-        "=== TOTAL STS SCORE: {total_pts}/{total_max} ({pct:.1}%) ==="
-    );
+    println!("=== TOTAL STS SCORE: {total_pts}/{total_max} ({pct:.1}%) ===");
 }
 
 #[derive(Clone, Debug)]
@@ -1334,9 +1393,20 @@ fn load_stability_suite(suite_path: &str) -> Vec<StabilityPos> {
         };
         let cat_lower = category.to_lowercase();
         let lbl_lower = label.to_lowercase();
-        let is_draw_or_equal = ["equal", "draw", "ocb", "philidor", "lucena", "fortress", "endgame", "k+r+b", "k+t+l", "rook_1wing"]
-            .iter()
-            .any(|kw| cat_lower.contains(kw) || lbl_lower.contains(kw));
+        let is_draw_or_equal = [
+            "equal",
+            "draw",
+            "ocb",
+            "philidor",
+            "lucena",
+            "fortress",
+            "endgame",
+            "k+r+b",
+            "k+t+l",
+            "rook_1wing",
+        ]
+        .iter()
+        .any(|kw| cat_lower.contains(kw) || lbl_lower.contains(kw));
         out.push(StabilityPos {
             fen,
             category,
@@ -1352,8 +1422,10 @@ fn eval_stability_engine(
     max_depth: u8,
     positions: &[StabilityPos],
 ) -> StabilityReport {
-    let mut eng = UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
-    eng.set_option("MultiPV", "3").expect("failed to set MultiPV 3");
+    let mut eng =
+        UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
+    eng.set_option("MultiPV", "3")
+        .expect("failed to set MultiPV 3");
 
     let t0 = Instant::now();
     let mut total_delta = 0.0f64;
@@ -1383,7 +1455,9 @@ fn eval_stability_engine(
 
         eng.new_game().expect("new_game failed");
         let go_cmd = format!("go depth {max_depth}");
-        let (_best, infos) = eng.go_collect(&pos.fen, &go_cmd).expect("go_collect failed");
+        let (_best, infos) = eng
+            .go_collect(&pos.fen, &go_cmd)
+            .expect("go_collect failed");
 
         // Keep latest PV1 info per depth (6..=max_depth)
         let mut by_depth: BTreeMap<u8, (i32, String)> = BTreeMap::new();
@@ -1491,7 +1565,11 @@ fn run_stability(
         reports.push(eval_stability_engine(e3, max_depth, &positions));
     }
 
-    println!("\n=== Stability Summary (d6..d{}, {} positions) ===", max_depth, positions.len());
+    println!(
+        "\n=== Stability Summary (d6..d{}, {} positions) ===",
+        max_depth,
+        positions.len()
+    );
     println!(
         "{:<36} | {:>10} | {:>11} | {:>10} | {:>12} | {:>11} | {:>7}",
         "Engine", "MeanVol", "Jumps(>45)", "FlipFlops", "DrawBias|cp|", "AllMean|cp|", "Time(s)"
@@ -1565,7 +1643,11 @@ struct GmSummary {
 }
 
 fn move_to_uci_str(mv: Move) -> String {
-    let mut s = format!("{}{}", square_to_uci(mv.from_sq()), square_to_uci(mv.to_sq()));
+    let mut s = format!(
+        "{}{}",
+        square_to_uci(mv.from_sq()),
+        square_to_uci(mv.to_sq())
+    );
     if let Some(promo) = mv.promo_piece() {
         s.push(match promo {
             Piece::Queen => 'q',
@@ -1579,8 +1661,7 @@ fn move_to_uci_str(mv: Move) -> String {
 }
 
 fn strip_san_decorators(s: &str) -> String {
-    s.trim_end_matches(|c| matches!(c, '+' | '#' | '!' | '?'))
-        .to_string()
+    s.trim_end_matches(['+', '#', '!', '?']).to_string()
 }
 
 fn san_to_move(board: &mut Board, token: &str) -> Option<Move> {
@@ -1692,54 +1773,51 @@ fn load_gm_twic_pgn(path_or_twic: &str, max_positions: usize) -> Vec<GmPos> {
         let mut movetext = String::new();
         let mut in_moves = false;
 
-        let process_game = |w_elo: u32,
-                            b_elo: u32,
-                            s_fen: &Option<String>,
-                            mtxt: &str,
-                            out: &mut Vec<GmPos>| {
-            if w_elo < 2700 || b_elo < 2700 || mtxt.trim().is_empty() {
-                return;
-            }
-            let mut board = match s_fen {
-                Some(f) => match Board::from_fen(f) {
-                    Ok(b) => b,
-                    Err(_) => return,
-                },
-                None => Board::startpos(),
-            };
-            let tokens = clean_pgn_movetext(mtxt);
-            for (ply, tok) in tokens.iter().enumerate() {
-                if out.len() >= max_positions {
-                    break;
+        let process_game =
+            |w_elo: u32, b_elo: u32, s_fen: &Option<String>, mtxt: &str, out: &mut Vec<GmPos>| {
+                if w_elo < 2700 || b_elo < 2700 || mtxt.trim().is_empty() {
+                    return;
                 }
-                let fullmove = (ply / 2) + 1;
-                if fullmove > 45 {
-                    break;
-                }
-                // Strip leading move number if attached like "12.Nf3"
-                let san_tok = tok.rsplit('.').next().unwrap_or(tok);
-                let Some(mv) = san_to_move(&mut board, san_tok) else {
-                    break;
+                let mut board = match s_fen {
+                    Some(f) => match Board::from_fen(f) {
+                        Ok(b) => b,
+                        Err(_) => return,
+                    },
+                    None => Board::startpos(),
                 };
-                if (12..=45).contains(&fullmove) && ply % 7 == 0 {
-                    let fen = board.to_fen();
-                    let phase_est = board.phase;
-                    let cat = if phase_est <= 8 {
-                        "TWIC-2700+ Endgame".to_string()
-                    } else {
-                        "TWIC-2700+ Middlegame".to_string()
+                let tokens = clean_pgn_movetext(mtxt);
+                for (ply, tok) in tokens.iter().enumerate() {
+                    if out.len() >= max_positions {
+                        break;
+                    }
+                    let fullmove = (ply / 2) + 1;
+                    if fullmove > 45 {
+                        break;
+                    }
+                    // Strip leading move number if attached like "12.Nf3"
+                    let san_tok = tok.rsplit('.').next().unwrap_or(tok);
+                    let Some(mv) = san_to_move(&mut board, san_tok) else {
+                        break;
                     };
-                    out.push(GmPos {
-                        fen,
-                        expected_uci: vec![move_to_uci_str(mv)],
-                        category: cat,
-                    });
+                    if (12..=45).contains(&fullmove) && ply % 7 == 0 {
+                        let fen = board.to_fen();
+                        let phase_est = board.phase;
+                        let cat = if phase_est <= 8 {
+                            "TWIC-2700+ Endgame".to_string()
+                        } else {
+                            "TWIC-2700+ Middlegame".to_string()
+                        };
+                        out.push(GmPos {
+                            fen,
+                            expected_uci: vec![move_to_uci_str(mv)],
+                            category: cat,
+                        });
+                    }
+                    if board.make_move(mv).is_none() {
+                        break;
+                    }
                 }
-                if board.make_move(mv).is_none() {
-                    break;
-                }
-            }
-        };
+            };
 
         for raw in content.lines() {
             let line = raw.trim();
@@ -1784,15 +1862,21 @@ fn eval_gm_engine(
     positions: &[GmPos],
     human_mode: bool,
 ) -> GmSummary {
-    let mut eng = UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
-    eng.set_option("MultiPV", "3").expect("failed to set MultiPV 3");
+    let mut eng =
+        UciEngine::spawn(engine_path, 64, 1, None, false).expect("failed to spawn engine");
+    eng.set_option("MultiPV", "3")
+        .expect("failed to set MultiPV 3");
     if human_mode {
         let _ = eng.set_option("HumanMode", "true");
     } else {
         let _ = eng.set_option("HumanMode", "false");
     }
 
-    let mode_tag = if human_mode { "HumanMode=true" } else { "Objective" };
+    let mode_tag = if human_mode {
+        "HumanMode=true"
+    } else {
+        "Objective"
+    };
     let label = format!("{} [{}]", eng.name, mode_tag);
     println!(
         "\n--- GM-Match: {label} ({movetime_ms} ms/pos, {} positions) ---",
@@ -1939,7 +2023,11 @@ fn run_gm_match(
         }
     }
 
-    println!("\n=== GM-Match Overall Summary ({} positions @ {} ms) ===", positions.len(), movetime_ms);
+    println!(
+        "\n=== GM-Match Overall Summary ({} positions @ {} ms) ===",
+        positions.len(),
+        movetime_ms
+    );
     for s in &summaries {
         let n = s.total.max(1) as f64;
         println!(
@@ -1957,9 +2045,37 @@ fn run_gm_match(
     }
 }
 
+fn check_lichess_bot_not_running(args: &[String]) {
+    if args.iter().any(|a| a == "--allow-lichess")
+        || std::env::var("SHAMATA_ALLOW_ARENA_WITH_LICHESS").is_ok_and(|v| v == "1")
+    {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(out) = std::process::Command::new("tasklist")
+            .args(["/FI", "IMAGENAME eq shamata_lichess.exe", "/NH"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            if stdout.contains("shamata_lichess.exe") {
+                eprintln!(
+                    "WAARSCHUWING: shamata_lichess.exe draait momenteel op Lichess! \
+                     Stop eerst de Lichess-bot voordat je SPRT- of engine-tests start, \
+                     of geef --allow-lichess mee als je dit bewust wilt negeren."
+                );
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
 fn main() {
     shamata::attacks::init_attacks();
     let args: Vec<String> = std::env::args().collect();
+    if !matches!(args.get(1).map(String::as_str), None | Some("fixpgn")) {
+        check_lichess_bot_not_running(&args);
+    }
     match args.get(1).map(String::as_str) {
         Some("fixpgn") => {
             let p = args
@@ -1975,10 +2091,7 @@ fn main() {
                 .unwrap_or("target/release/shamata.exe");
             let movetime: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(50);
             let max_per_theme: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(10);
-            let suite = args
-                .get(5)
-                .map(String::as_str)
-                .unwrap_or("tools/sts.epd");
+            let suite = args.get(5).map(String::as_str).unwrap_or("tools/sts.epd");
             run_sts(engine, movetime, suite, max_per_theme);
         }
         Some("tactics") => {
@@ -1998,7 +2111,11 @@ fn main() {
                 .get(2)
                 .map(String::as_str)
                 .unwrap_or("target/release/shamata.exe");
-            let max_depth: u8 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(18).max(6);
+            let max_depth: u8 = args
+                .get(3)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(18)
+                .max(6);
             let suite = args
                 .get(4)
                 .map(String::as_str)
@@ -2022,10 +2139,7 @@ fn main() {
                 Some(m) if matches!(m.to_lowercase().as_str(), "human" | "objective" | "both") => {
                     (None, m)
                 }
-                Some(b) => (
-                    Some(b),
-                    args.get(6).map(String::as_str).unwrap_or("both"),
-                ),
+                Some(b) => (Some(b), args.get(6).map(String::as_str).unwrap_or("both")),
                 None => (None, "both"),
             };
             run_gm_match(engine, movetime, suite, baseline, mode);
@@ -2047,7 +2161,10 @@ fn main() {
                 .and_then(|s| s.parse::<u16>().ok())
                 .filter(|&e| e >= 800);
             let threads_a: usize = args.get(8).and_then(|s| s.parse().ok()).unwrap_or(1);
-            let book_a: bool = args.get(9).map(|s| s == "book" || s == "true").unwrap_or(false);
+            let book_a: bool = args
+                .get(9)
+                .map(|s| s == "book" || s == "true")
+                .unwrap_or(false);
             let openings = args
                 .get(10)
                 .map(String::as_str)
@@ -2060,6 +2177,10 @@ fn main() {
                     l == "human" || l == "true" || l == "humanmode=true"
                 })
                 .unwrap_or(false);
+            let elo_a: Option<u16> = args
+                .get(13)
+                .and_then(|s| s.parse::<u16>().ok())
+                .filter(|&e| e >= 800);
             run_match(
                 eng_a,
                 eng_b,
@@ -2073,6 +2194,7 @@ fn main() {
                 concurrency,
                 None,
                 human_a,
+                elo_a,
             );
         }
         Some("sprt") => {
@@ -2120,6 +2242,7 @@ fn main() {
                 concurrency,
                 Some(sprt),
                 human_a,
+                None,
             );
         }
         Some("tune") => {
@@ -2150,8 +2273,10 @@ mod tests {
 
     #[test]
     fn parse_uci_info_extracts_multipv_cp_and_mate() {
-        let info = parse_uci_info("info depth 14 seldepth 20 multipv 2 score cp -45 nodes 12345 pv e2e4 e7e5")
-            .expect("should parse cp line");
+        let info = parse_uci_info(
+            "info depth 14 seldepth 20 multipv 2 score cp -45 nodes 12345 pv e2e4 e7e5",
+        )
+        .expect("should parse cp line");
         assert_eq!(info.depth, 14);
         assert_eq!(info.multipv, 2);
         assert_eq!(info.score_cp, -45);
@@ -2171,7 +2296,9 @@ mod tests {
                 let wk = b.pieces[Color::White as usize][Piece::King as usize].count_ones();
                 let bk = b.pieces[Color::Black as usize][Piece::King as usize].count_ones();
                 if wk != 1 || bk != 1 {
-                    errs.push(format!("Invalid king count (W={wk}, B={bk}) in {suite} FEN '{fen}'"));
+                    errs.push(format!(
+                        "Invalid king count (W={wk}, B={bk}) in {suite} FEN '{fen}'"
+                    ));
                     return None;
                 }
                 let pawns = b.pieces[Color::White as usize][Piece::Pawn as usize]
@@ -2182,7 +2309,10 @@ mod tests {
                 if b.in_check(b.side.opposite()) {
                     errs.push(format!("Opponent already in check in {suite} FEN '{fen}'"));
                 }
-                let legal: Vec<String> = generate_legal_moves(&mut b).into_iter().map(move_to_uci_str).collect();
+                let legal: Vec<String> = generate_legal_moves(&mut b)
+                    .into_iter()
+                    .map(move_to_uci_str)
+                    .collect();
                 if legal.is_empty() {
                     errs.push(format!("No legal moves in {suite} FEN '{fen}'"));
                 }
@@ -2203,7 +2333,10 @@ mod tests {
 
         let stab = load_stability_suite("tools/stability.epd");
         if stab.len() < 60 {
-            errs.push(format!("expected >= 60 stability positions, got {}", stab.len()));
+            errs.push(format!(
+                "expected >= 60 stability positions, got {}",
+                stab.len()
+            ));
         }
         for p in &stab {
             validate_legal_fen("stability", &p.fen, &mut errs);
@@ -2211,7 +2344,10 @@ mod tests {
 
         let gm = load_gm_epd("tools/gm_studio.epd");
         if gm.len() < 50 {
-            errs.push(format!("expected >= 50 gm_studio positions, got {}", gm.len()));
+            errs.push(format!(
+                "expected >= 50 gm_studio positions, got {}",
+                gm.len()
+            ));
         }
         for p in &gm {
             if let Some(legal) = validate_legal_fen("gm", &p.fen, &mut errs) {
@@ -2246,6 +2382,10 @@ mod tests {
         if t_count < 115 {
             errs.push(format!("expected >= 115 tactics positions, got {t_count}"));
         }
-        assert!(errs.is_empty(), "Suite validation errors:\n{}", errs.join("\n"));
+        assert!(
+            errs.is_empty(),
+            "Suite validation errors:\n{}",
+            errs.join("\n")
+        );
     }
 }

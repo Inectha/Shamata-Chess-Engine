@@ -44,6 +44,12 @@ impl MoveList {
     }
 }
 
+impl Default for MoveList {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
     moves.clear();
     let us = board.side;
@@ -173,7 +179,12 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
     let mut knights = board.pieces[us.index()][Piece::Knight.index()];
     while knights != 0 {
         let from = pop_lsb(&mut knights);
-        push_attacks(from, KNIGHT_ATTACKS[from as usize] & !blocked, them_occ, moves);
+        push_attacks(
+            from,
+            KNIGHT_ATTACKS[from as usize] & !blocked,
+            them_occ,
+            moves,
+        );
     }
 
     // 3. Bishops
@@ -192,7 +203,12 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
     let mut rooks = board.pieces[us.index()][Piece::Rook.index()];
     while rooks != 0 {
         let from = pop_lsb(&mut rooks);
-        push_attacks(from, rook_attacks(from, all_occ) & !blocked, them_occ, moves);
+        push_attacks(
+            from,
+            rook_attacks(from, all_occ) & !blocked,
+            them_occ,
+            moves,
+        );
     }
 
     // 5. Queens
@@ -209,7 +225,12 @@ pub fn generate_pseudo_legal(board: &Board, moves: &mut MoveList) {
 
     // 6. King + Castling
     let k_sq = board.king_square(us);
-    push_attacks(k_sq, KING_ATTACKS[k_sq as usize] & !blocked, them_occ, moves);
+    push_attacks(
+        k_sq,
+        KING_ATTACKS[k_sq as usize] & !blocked,
+        them_occ,
+        moves,
+    );
 
     if us == Color::White {
         if (board.castling & CASTLE_WK) != 0
@@ -698,13 +719,9 @@ pub fn is_pseudo_legal(board: &Board, mv: Move) -> bool {
             }
             if flag == Move::FLAG_DOUBLE_PAWN {
                 if us == Color::White {
-                    from / 8 == 1
-                        && to == from + 16
-                        && board.mailbox[(from + 8) as usize].is_none()
+                    from / 8 == 1 && to == from + 16 && board.mailbox[(from + 8) as usize].is_none()
                 } else {
-                    from / 8 == 6
-                        && from == to + 16
-                        && board.mailbox[(from - 8) as usize].is_none()
+                    from / 8 == 6 && from == to + 16 && board.mailbox[(from - 8) as usize].is_none()
                 }
             } else if mv.is_capture() {
                 (PAWN_ATTACKS[us.index()][from as usize] & bit(to)) != 0
@@ -822,10 +839,9 @@ mod tests {
 
     #[test]
     fn perft_kiwipete() {
-        let mut board = Board::from_fen(
-            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
-        )
-        .unwrap();
+        let mut board =
+            Board::from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+                .unwrap();
         assert_eq!(perft(&mut board, 1), 48);
         assert_eq!(perft(&mut board, 2), 2_039);
         assert_eq!(perft(&mut board, 3), 97_862);
@@ -885,8 +901,7 @@ mod tests {
     fn movegen_and_make_move_never_capture_enemy_king() {
         crate::attacks::init_attacks();
         // Position where Black king on g7 is already attacked by White bishop on c3.
-        let mut board =
-            Board::from_fen("8/1p3pk1/p2b2p1/3P4/8/2B3P1/PP3PK1/8 w - - 0 42").unwrap();
+        let mut board = Board::from_fen("8/1p3pk1/p2b2p1/3P4/8/2B3P1/PP3PK1/8 w - - 0 42").unwrap();
         let king_cap = Move::new(18, 54, Move::FLAG_CAPTURE); // c3g7
 
         let mut full = MoveList::new();

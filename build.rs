@@ -13,8 +13,8 @@ fn main() {
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let (machine, reloc_type): (u16, u16) = match arch.as_str() {
-        "x86_64" => (0x8664, 0x0003),  // IMAGE_FILE_MACHINE_AMD64, IMAGE_REL_AMD64_ADDR32NB
-        "x86" => (0x014c, 0x0007),     // IMAGE_FILE_MACHINE_I386, IMAGE_REL_I386_DIR32NB
+        "x86_64" => (0x8664, 0x0003), // IMAGE_FILE_MACHINE_AMD64, IMAGE_REL_AMD64_ADDR32NB
+        "x86" => (0x014c, 0x0007),    // IMAGE_FILE_MACHINE_I386, IMAGE_REL_I386_DIR32NB
         "aarch64" => (0xAA64, 0x0002), // IMAGE_FILE_MACHINE_ARM64, IMAGE_REL_ARM64_ADDR32NB
         _ => return,
     };
@@ -32,7 +32,10 @@ fn main() {
 fn build_icon_coff(ico: &[u8], machine: u16, reloc_type: u16) -> Vec<u8> {
     assert!(ico.len() >= 6, "Invalid ICO header");
     let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
-    assert!(count > 0 && ico.len() >= 6 + count * 16, "Invalid ICO directory");
+    assert!(
+        count > 0 && ico.len() >= 6 + count * 16,
+        "Invalid ICO directory"
+    );
 
     // Extract individual icon images and build RT_GROUP_ICON payload.
     let mut images: Vec<&[u8]> = Vec::with_capacity(count);
@@ -79,8 +82,18 @@ fn build_icon_coff(ico: &[u8], machine: u16, reloc_type: u16) -> Vec<u8> {
 
     // Root dir
     write_dir_header(&mut rsrc, root_off, 2);
-    write_dir_entry(&mut rsrc, root_off + 16, 3, 0x8000_0000 | icon_type_dir_off as u32);
-    write_dir_entry(&mut rsrc, root_off + 24, 14, 0x8000_0000 | group_type_dir_off as u32);
+    write_dir_entry(
+        &mut rsrc,
+        root_off + 16,
+        3,
+        0x8000_0000 | icon_type_dir_off as u32,
+    );
+    write_dir_entry(
+        &mut rsrc,
+        root_off + 24,
+        14,
+        0x8000_0000 | group_type_dir_off as u32,
+    );
 
     // RT_ICON type dir
     write_dir_header(&mut rsrc, icon_type_dir_off, count as u16);
@@ -112,7 +125,7 @@ fn build_icon_coff(ico: &[u8], machine: u16, reloc_type: u16) -> Vec<u8> {
         write_dir_header(&mut rsrc, lang_off, 1);
         write_dir_entry(&mut rsrc, lang_off + 16, 0x0409, data_entry_off as u32);
 
-        while rsrc.len() % 4 != 0 {
+        while !rsrc.len().is_multiple_of(4) {
             rsrc.push(0);
         }
         let blob_rva_in_rsrc = rsrc.len() as u32;
@@ -129,7 +142,7 @@ fn build_icon_coff(ico: &[u8], machine: u16, reloc_type: u16) -> Vec<u8> {
     }
     write_resource(count, &group_data);
 
-    while rsrc.len() % 4 != 0 {
+    while !rsrc.len().is_multiple_of(4) {
         rsrc.push(0);
     }
 

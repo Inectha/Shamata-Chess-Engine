@@ -1,4 +1,4 @@
-# Shamata Chess Engine — User Manual (v0.18.0)
+# Shamata Chess Engine — User Manual (v0.19.0)
 
 Welcome to **Shamata**: a 100% original UCI chess engine built from scratch in Rust with zero neural networks. Shamata combines pure classical tournament strength (~2950–3000 Elo on 4 cores with an opening book and 5-piece Syzygy tablebases) with a switchable **Humanity, Practicality & Studio Broadcast layer**.
 
@@ -27,7 +27,7 @@ When `HumanMode = true` is enabled, Shamata evaluates the top candidate lines (`
 
 ## 2. Key Files & Folders
 
-- **Engine (latest release):** `release/shamata-0.18.0.exe` (and `release/shamata.exe`)
+- **Engine (latest release):** `release/shamata-0.19.0.exe` (and `release/shamata.exe`)
 - **Native Lichess Bot:** `release/shamata_lichess.exe` + `release/lichess.toml` (with `LICHESS_TOKEN` env var or `lichess.local.toml`)
 - **Opening Book (Polyglot):** `release/books/gm2001.bin` (also in `books/gm2001.bin`)
 - **Endgame Tablebases (3-, 4-, and 5-piece Syzygy):** `syzygy/` (290 official files)
@@ -39,10 +39,10 @@ When `HumanMode = true` is enabled, Shamata evaluates the top candidate lines (`
 ## 3. Quick Start in Any Chess GUI (Shredder, Lucas Chess, Arena, ChessBase, Shamata GUI)
 
 1. Open your chess GUI and select **Add / Install UCI Engine**.
-2. Browse to **`release/shamata-0.18.0.exe`**.
+2. Browse to **`release/shamata-0.19.0.exe`**.
 3. Open **Engine Options** and apply one of the three recommended profiles below.
 
-> **Syzygy Path Tip:** When loading `release\shamata-0.18.0.exe`, set `SyzygyPath` to `..\syzygy` or the full path to the `syzygy` folder (for example, `C:\Users\arjan\OneDrive\Github\Shamata Chess Engine\syzygy`).
+> **Syzygy Path Tip:** When loading `release\shamata-0.19.0.exe`, set `SyzygyPath` to `..\syzygy` or the full path to the `syzygy` folder (for example, `C:\Users\arjan\OneDrive\Github\Shamata Chess Engine\syzygy`).
 
 ---
 

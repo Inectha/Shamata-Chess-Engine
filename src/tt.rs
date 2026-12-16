@@ -87,7 +87,8 @@ impl TranspositionTable {
         let bytes = mb.clamp(1, 2048) * 1024 * 1024;
         let bucket_size = std::mem::size_of::<TtBucket>().max(64);
         let raw_count = (bytes / bucket_size).max(256);
-        let count = raw_count.next_power_of_two() >> if raw_count.is_power_of_two() { 0 } else { 1 };
+        let count =
+            raw_count.next_power_of_two() >> if raw_count.is_power_of_two() { 0 } else { 1 };
         let mut buckets = Vec::with_capacity(count);
         for _ in 0..count {
             buckets.push(TtBucket::new());

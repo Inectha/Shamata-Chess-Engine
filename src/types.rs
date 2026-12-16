@@ -124,7 +124,11 @@ impl Move {
         if self == Move::NONE {
             return "0000".to_string();
         }
-        let mut s = format!("{}{}", square_to_uci(self.from_sq()), square_to_uci(self.to_sq()));
+        let mut s = format!(
+            "{}{}",
+            square_to_uci(self.from_sq()),
+            square_to_uci(self.to_sq())
+        );
         if let Some(p) = self.promo_piece() {
             s.push(p.promo_char());
         }

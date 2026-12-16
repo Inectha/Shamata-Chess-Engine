@@ -24,9 +24,10 @@ move_overhead_ms = 150
 ponder = true
 verbose_uci = false
 
-# HumanGM Practical Layer (`<= 12 cp` Super-GM tie-break band on full strength)
+# Engine Strength / HumanGM Settings (`auto_mode_by_opponent = true` switches automatically: HumanGM vs humans, Objective vs BOTs)
 human_mode = true
-style = "Practical"          # "Balanced", "Attack", "Defense", or "Practical"
+auto_mode_by_opponent = true
+style = "Balanced"           # "Balanced" (100% neutral Texel HCE + LazyEval), "Attack", "Defense", or "Practical"
 time_pressure = 0            # 0 = automatic `auto_tp` from Lichess clock (capped <= 35% at full GM strength)
 sparring_focus = "Normal"    # "Normal", "TestDefense", "TestEndgame", or "TestTactics"
 limit_strength = false       # Keep false for full 2700+ GM strength
@@ -37,7 +38,7 @@ elo = 2750                   # Only active when limit_strength = true (800..3000
 # ------------------------------------------------------------------------------
 own_book = true
 book_file = "books/gm2001.bin"
-book_best_only = false       # false = weighted GM repertoire variety; true = highest weight only
+book_best_only = true        # true = highest-weight GM mainline only (avoids speculative side-lines like 7. g4)
 
 syzygy_path = "syzygy"
 cloud_tablebase = true
@@ -56,12 +57,22 @@ accept_rated = true
 accept_casual = true
 accept_humans = true
 accept_bots = true
+max_challenger_rating = 0    # Optional static Elo cap (0 = disabled)
+max_rating_diff = 350        # Dynamic cap: decline challengers more than +Elo above ShamataBot (0 = off)
+
+# Proactive Auto-Matchmaker: disabled so Shamata focuses on incoming human & bot challenges
+auto_challenge_bots = false
+auto_challenge_idle_sec = 20                     # Seconds idle before looking for an opponent
+auto_challenge_interval_sec = 35                 # Minimum seconds between outgoing challenge attempts
+auto_challenge_rating_range = 350                # Target bots within +/- Elo of ShamataBot (widens to 600 if needed)
+auto_challenge_rated = true                      # Send rated challenges
+auto_challenge_time_controls = ["180+2", "300+3"] # Cycles 3+2 (180+2) and 5+3 (300+3) Blitz (seconds+increment)
 
 # ------------------------------------------------------------------------------
 # GM Etiquette & Chat
 # ------------------------------------------------------------------------------
 greeting = true
-greeting_message = "Hello! I'm Shamata {version} (100% classical HCE, HumanGM {style}). Good luck & have fun!"
+greeting_message = "Hello! I'm Shamata {version} — 100% classical Rust HCE ({mode} mode, GM sparring). Good luck & have fun!"
 
 abort_unstarted_sec = 45     # Auto-abort if opponent hasn't made their first move within 45s
 draw_accept_min_move = 20    # Consider draw offers starting from move 20
@@ -71,3 +82,8 @@ allow_resign = false         # Never resign by default
 resign_min_move = 25
 resign_threshold_cp = 900    # Only used if allow_resign = true (eval <= -900 cp)
 resign_consecutive_moves = 3
+
+# ------------------------------------------------------------------------------
+# Persistent Telemetry & Feedback Loop (Engine Output + Structured JSONL)
+# ------------------------------------------------------------------------------
+log_dir = "data/lichess_games" # Auto-writes engine_output.log & telemetry.jsonl (empty "" = off)

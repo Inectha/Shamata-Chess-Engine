@@ -1,0 +1,10 @@
+# Shamata v0.19 Lichess Regression Cases
+# Format: <FEN> | <space-separated UCI best moves> | <Description>
+
+r5k1/1bpp1ppp/pp1n1b2/3q4/3P1B2/2P5/PPNQ1PPP/4RBK1 b - - 3 18 | d5a2 d6e4 | zls3mov2: 18...Qxa2 (SF19) or 18...Ne4
+3b1rk1/1b1p1pp1/1p5p/pB1p4/q2P1N1P/2P5/1P2QPP1/4R1K1 b - - 1 26 | a4a2 | zls3mov2: 26...Qa2 avoiding 26...Qb3 27. Nh5 d6 28. Ra1 Bxh4 29. Ra3 trap
+2rqr1k1/1b3p2/1b3n1p/pN1Pn1p1/5N2/P4PPQ/1P1B2BP/R2R3K w - - 0 25 | d2e1 b5c3 h3h6 | 5eNtlrTl: 25. Be1 (SF19) / 25. Nc3 / 25. Qh6 escaping g5 trap instead of 25. Bc3 Rxc3
+3r2k1/1b1r1pp1/p4n1p/Qp6/5P2/3p1P2/PP1R1K1P/2R5 b - - 1 26 | d7d6 d7d5 d7d4 | 5VHwQiWm: 26...Rd6 (SF19) or 26...Rd5/Rd4
+2br2k1/R4pp1/p2r1n1p/Qp6/5P2/3p1P2/PP1R1K1P/8 b - - 5 28 | d8e8 d6d4 | 5VHwQiWm: 28...Re8 (SF19) or 28...Rd4 active counterplay instead of passive 28...Nh5
+2r2bk1/N1N2np1/pp3p1p/4p3/1P2b1P1/2R4P/P1P2P2/R5K1 b - - 4 31 | c8b8 c8d8 | KR8e61OW: 31...Rb8/Rd8 saving exchange instead of 31...Bxb4 32. Rc4
+8/5k2/1B2p3/5bP1/p1pP1P2/Pp2R2r/1P4K1/8 w - - 2 63 | d4d5 | P7a4iUc9: 63. d5 (SF19 best; earlier mistake was 52. Rxc4?)

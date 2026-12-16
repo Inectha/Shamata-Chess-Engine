@@ -31,11 +31,7 @@ fn all_attackers_to(board: &Board, sq: u8, occ: Bitboard) -> Bitboard {
 }
 
 #[inline(always)]
-fn least_valuable_attacker(
-    board: &Board,
-    side: Color,
-    attackers: Bitboard,
-) -> Option<(u8, Piece)> {
+fn least_valuable_attacker(board: &Board, side: Color, attackers: Bitboard) -> Option<(u8, Piece)> {
     let c = side.index();
     const ORDER: [Piece; 6] = [
         Piece::Pawn,
@@ -130,8 +126,7 @@ pub fn see_ge(board: &Board, mv: Move, threshold: i32) -> bool {
         balance = -balance - 1 - SEE_VALUES[att_piece.index()];
         if balance >= 0 {
             // If king recaptures while opponent still has attackers, king capture is illegal
-            if att_piece == Piece::King
-                && (attackers & board.occupied[stm.opposite().index()]) != 0
+            if att_piece == Piece::King && (attackers & board.occupied[stm.opposite().index()]) != 0
             {
                 res ^= 1;
             }
@@ -161,14 +156,15 @@ mod tests {
     #[test]
     fn see_distinguishes_good_and_bad_captures() {
         // White Q on d1, Black pawn on d5 defended by Black pawn on e6
-        let board =
-            Board::from_fen("4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1").unwrap();
+        let board = Board::from_fen("4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1").unwrap();
         let qxd5 = Move::new(3, 35, Move::FLAG_CAPTURE);
-        assert!(!see_ge(&board, qxd5, 0), "Qxd5 defended by e6 should fail SEE >= 0");
+        assert!(
+            !see_ge(&board, qxd5, 0),
+            "Qxd5 defended by e6 should fail SEE >= 0"
+        );
 
         // White N on c3 takes undefended Black pawn on d5
-        let board2 =
-            Board::from_fen("4k3/8/8/3p4/8/2N5/8/4K3 w - - 0 1").unwrap();
+        let board2 = Board::from_fen("4k3/8/8/3p4/8/2N5/8/4K3 w - - 0 1").unwrap();
         let nxd5 = Move::new(18, 35, Move::FLAG_CAPTURE);
         assert!(see_ge(&board2, nxd5, 0));
     }
@@ -177,8 +173,7 @@ mod tests {
     fn see_handles_xray_battery() {
         // White R on e1 + White Q on e2 attacking Black R on e7 defended by Black R on e8
         // 1. Rxe7 Rxe7 2. Qxe7 -> White wins a Rook (+500)
-        let board =
-            Board::from_fen("4r1k1/4r3/8/8/8/8/4Q3/4R1K1 w - - 0 1").unwrap();
+        let board = Board::from_fen("4r1k1/4r3/8/8/8/8/4Q3/4R1K1 w - - 0 1").unwrap();
         let rxe7 = Move::new(4, 52, Move::FLAG_CAPTURE);
         assert!(see_ge(&board, rxe7, 0));
         assert!(see_ge(&board, rxe7, 400));

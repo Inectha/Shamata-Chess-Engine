@@ -2,7 +2,7 @@
   <img src="assets/shamata-logo.jpg" alt="Shamata Chess Engine Logo" width="150" />
 </p>
 
-# Shamata Chess Engine (v0.18.0)
+# Shamata Chess Engine (v0.19.0)
 
 **100% Original Classical UCI Chess Engine in Rust — Super-GM Strength (`2800+` Stockfish-Calibrated), Prophylactic Human Risk Analysis & Native Lichess Bot.**
 
@@ -15,8 +15,8 @@ Shamata is built completely from scratch in Rust with **zero neural networks** a
 
 ## Quick Start (Out-of-the-Box Windows Release)
 
-1. Download **`Shamata-0.18.0-Windows-x64.zip`** (or **`shamata-0.18.0.exe`**) from the [Releases](../../releases) page or `release/` folder.
-2. Open your chess GUI (**Shredder**, **Aquarium**, **Arena**, **Lucas Chess**, **ChessBase**, **En Croissant**, or **Shamata GUI**) and install **`shamata-0.18.0.exe`** (or `shamata.exe`) as a UCI engine.
+1. Download **`Shamata-0.19.0-Windows-x64.zip`** (or **`shamata-0.19.0.exe`**) from the [Releases](../../releases) page or `release/` folder.
+2. Open your chess GUI (**Shredder**, **Aquarium**, **Arena**, **Lucas Chess**, **ChessBase**, **En Croissant**, or **Shamata GUI**) and install **`shamata-0.19.0.exe`** (or `shamata.exe`) as a UCI engine.
 3. The included Polyglot opening book **`books/gm2001.bin`** is detected automatically when `OwnBook = true`.
 4. *(Optional)* Point `SyzygyPath` to your 3/4/5-piece Syzygy `.rtbw`/`.rtbz` folder for exact endgame play.
 5. *(Optional)* Use **`shamata_lichess.exe`** + **`lichess.toml`** to run Shamata directly as a native Lichess Bot (see [Native Lichess Bot](#native-lichess-bot-shamata_lichessexe)).
@@ -54,7 +54,8 @@ All `v0.18.0` matches were run under identical conditions (`10s + 0.1s` incremen
 | `0.15.0` | 2-stage TT-First `MovePicker`, Connected Passers, Ponder & Studio | `+88.7 Elo` vs `0.14.0` |
 | `0.16.0` | Eval & search refinements (`release/shamata-0.16.0.exe` baseline) | Classical second-opinion baseline |
 | `0.17.0` | Calibrated GM WDL, equal-depth MultiPV, `SparringFocus` / `Style` | `+31.4 ± 62.9` (`54.5%`) vs SF `2800` (100 games) |
-| **`0.18.0`** | **Dual-phase Eval, MultiPV 2.0, Direct Check Guard, Practical GM Tie-Break & Native Lichess Bot** | **`+100.0 Elo` (Objective) / `+103.7 Elo` (HumanGM) vs SF `2800` (`LOS 99.9%`)** |
+| `0.18.0` | Dual-phase Eval, MultiPV 2.0, Direct Check Guard, Practical GM Tie-Break & Native Lichess Bot | `+100.0 Elo` (Objective) / `+103.7 Elo` (HumanGM) vs SF `2800` (`LOS 99.9%`) |
+| **`0.19.0`** | **Stockfish 19 WDL Distillation (`K_sf = 0.01166`), Pre-Root Repetition & Queen-Trap Fixes, Auto Human/Bot Lichess Switch, `UCI_LimitStrength` Elo Curve** | **`+36.6 Elo` vs `0.18.0` (`200g SPRT`, `LOS 96.5%`), `79.2%` (`+231.9 Elo`) vs SF `2400`** |
 
 ---
 
