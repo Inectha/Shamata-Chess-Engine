@@ -202,7 +202,7 @@ struct Sample {
 
 fn load_twic_samples(min_elo: u16, max_positions: usize) -> Vec<Sample> {
     let mut pgn_sources: Vec<(String, bool)> = Vec::new();
-    for extra in ["data/lichess_games/ShamataBot.pgn", "tools/all_matches.pgn"] {
+    for extra in ["data/lichess_games/ShamataBot.pgn", "data/all_matches.pgn"] {
         if std::path::Path::new(extra).exists() {
             pgn_sources.push((extra.to_string(), false));
         }

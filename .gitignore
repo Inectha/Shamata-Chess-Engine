@@ -4,6 +4,7 @@
 
 # Large external training data, tablebases, and calibration binaries (not for git source)
 /data/
+/tools/*.pgn
 /syzygy/
 /baselines/
 /release/Archive/

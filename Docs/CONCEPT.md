@@ -10,7 +10,7 @@
 
 Waar moderne NNUE-engines vaak als een "black box" werken die alleen één beste zet en één centipawn-getal uitspugen, heeft Shamata een tweeledige missie:
 
-1. **Topniveau klassieke schaakkracht:** Bewijzen hoe ver een zuiver klassieke Hand-Crafted Evaluation (HCE) en moderne zoektechniek in Rust kunnen komen (`2800+` Stockfish-gekalibreerd; `v0.18.0` scoorde `+100.0 ± 64.5` Elo in `Objective` en `+103.7 ± 66.1` Elo in `HumanMode` tegen Stockfish `UCI_Elo = 2800`).
+1. **Topniveau klassieke schaakkracht:** Bewijzen hoe ver een zuiver klassieke Hand-Crafted Evaluation (HCE) en moderne zoektechniek in Rust kunnen komen (`2800+` Stockfish-gekalibreerd; `v0.18.0` scoorde `+100.0 ± 64.5` Elo in `Objective` en `+103.7 ± 66.1` Elo in `HumanMode` tegen Stockfish `UCI_Elo = 2800`, en `v0.19.0` bouwt daarop voort met Stockfish 19 WDL-distillatie (`-7.17% Val MSE`) en datagedreven Lichess/SPRT-validatie).
 2. **Praktisch schaakbegrip & transparantie:** Niet alleen berekenen wat *objectief* gelijk is als een machine 20 zetten lang één smal koorddanserpad vindt, maar begrijpen **hoe moeilijk een stelling is voor een mens**, **waar de tegenstander onder druk komt te staan (`OppPressure`)**, en **waarom** een zet praktisch beter of risicovoller is.
 
 > [!IMPORTANT]
@@ -33,7 +33,7 @@ Shamata deelt één snelle klassieke zoekkern (`src/search.rs` + `src/eval.rs`) 
 
 ## 3. Systeemarchitectuur & Ecosysteem
 
-Shamata bestaat uit een zuivere UCI-library/binary zonder netwerkafhankelijkheden (`shamata.exe`) en drie gespecialiseerde ecosysteem-binaries:
+Shamata bestaat uit een zuivere UCI-library/binary zonder netwerkafhankelijkheden (`shamata.exe`) en vier gespecialiseerde ecosysteem-binaries:
 
 ```mermaid
 flowchart TB
@@ -48,12 +48,15 @@ flowchart TB
 
     subgraph Ecosystem["Ecosysteem Binaries"]
         L["shamata_lichess.exe (--features lichess): Native Lichess Bot + 7pc Cloud TB + Telemetry"]
+        TR["shamata_trainer.exe (--features lichess): Telemetry, PGN & Stockfish Swing Analyzer"]
         A["shamata_arena.exe: Match Runner, SPRT/Elo/LOS, STS, Tactics, Stability, GM-Match"]
         T["texel_tuner.exe: Adam Texel Tuner + SF19 WDL-Distillatie + K-ijking"]
     end
 
     UI["Shamata App / Studio GUI / Chess GUI"] <-->|"UCI + SHAMATA_JSON"| U
     L <-->|"Lichess Board/Bot API"| U
+    L -->|"telemetry.jsonl & PGN"| TR
+    TR -->|"Hypothesen & EPD"| Core
     A -->|"Spawns & Benchmarks"| Core
     T -->|"Updates src/eval_weights.rs"| E
 ```
@@ -70,6 +73,7 @@ flowchart TB
 | `src/human.rs` | De praktische beslislaag: risicoprobes, `ObjWDL` vs. `HumanWDL`, `Sharpness`, `Style` & `SparringFocus`, Elo-kalibratie, commentator-output en `SHAMATA_JSON`. |
 | `src/uci.rs`, `src/book.rs`, `src/syzygy.rs` | Non-blocking UCI-loop met `Ponder`, Polyglot openingsboek (`books/gm2001.bin`), 3–5-stukken Syzygy WDL/DTZ, en `compute_move_budget` (fase- & klokbewust tijdmanagement met `auto_tp`). |
 | `src/bin/shamata_lichess.rs` | Optionele (`--features lichess`) Lichess-bot: automatische modus-switch (**Mens -> `HumanGM`**, **BOT -> `Objective`**), 1 actieve partij tegelijk, pondering, 7-stukken Cloud Tablebase fallback, en automatische logging naar `engine_output.log` + `telemetry.jsonl`. |
+| `src/bin/shamata_trainer.rs` | Optionele (`--features lichess`) data- & swing-analyzer: correleert Lichess `telemetry.jsonl`, lokale `uci_telemetry.jsonl`, `engine_output.log`, `ShamataBot.pgn` en Stockfish-second-opinions (`--sf-top`, `--include-uci`, `--export-epd`) voor `Docs/EXPERIMENTS.md`. |
 | `src/bin/shamata_arena.rs` | Geautomatiseerde test- en kalibratie-arena (`match`, `sprt`, `sts`, `tactics`, `stability`, `gm-match`). |
 | `src/bin/texel_tuner.rs` | Adam-optimizer die stille posities (TWIC GM-partijen, Lichess-partijen en arena-matches) combineert met Stockfish 19 WDL-distillatie (`data/sf19_eval_cache.tsv`) en `Val MSE`-guard om `src/eval_weights.rs` bij te werken. |
 
@@ -124,9 +128,10 @@ Bij `BroadcastJson = true` stuurt Shamata regels in het formaat `info string SHA
 | `Hash` | `1..2048` MB | Grootte van de lock-free Transposition Table. |
 | `Threads` | `1..64` | Aantal Lazy SMP zoekthreads. |
 | `MultiPV` | `1..10` | Aantal hoofdlijnen (wordt in `HumanMode` automatisch verhoogd naar minimaal `2–6` afhankelijk van modus/klok/Elo). |
+| `Ponder` | `bool` (default `true`) | Staat nadenken in de tijd van de tegenstander (`go ponder` / `ponderhit`) toe. |
 | `OwnBook` / `BookFile` | `bool` / path | Polyglot openingsboek (standaard `books/gm2001.bin`). |
-| `SyzygyPath` | path | Pad naar 3/4/5-stukken Syzygy tablebases. |
-| `TelemetryLog` | path | Pad voor JSONL-telemetrie van UCI-partijen. |
+| `SyzygyPath` | path | Pad naar 3/4/5-stukken Syzygy tablebases (standaard `syzygy`). |
+| `TelemetryLog` | path | Pad voor JSONL-telemetrie van UCI-partijen (standaard `data/engine_logs/uci_telemetry.jsonl`). |
 | `UCI_ShowWDL` | `bool` | Standaard UCI WDL-uitvoer (ook bij Syzygy-hits). |
 | `UCI_LimitStrength` / `UCI_Elo` | `bool` / `800..3000` | Schakelt Elo-gekalibreerd sparringsniveau in. |
 | `HumanMode` | `bool` | Schakelt `HumanGM`-beslislaag in (`true`) of pure `Objective` (`false`). |
@@ -141,14 +146,15 @@ Bij `BroadcastJson = true` stuurt Shamata regels in het formaat `info string SHA
 
 Shamata's ontwikkeling is datagedreven en beschermd tegen regressies:
 
-1. **Geautomatiseerde Feedback-Loop (`tools/auto_tune.ps1` + `.agents/skills/lichess-rc-loop/`):**
-   - Haalt live Lichess-partijen (`ShamataBot.pgn`) en `telemetry.jsonl` op.
-   - Vergelijkt kritieke momenten met onafhankelijke *second opinions* (Stockfish 19).
+1. **Geautomatiseerde Feedback-Loop (`shamata_trainer.exe` + `tools/auto_tune.ps1` + `.agents/skills/lichess-rc-loop/`):**
+   - Haalt live Lichess-partijen (`ShamataBot.pgn`), `engine_output.log` en `telemetry.jsonl` op en analyseert deze met `shamata_trainer.exe analyze` (`--sf-top`, `--include-uci`, `--export-epd`).
+   - Vergelijkt kritieke swings met onafhankelijke *second opinions* (Stockfish 19) en legt hypothesen plus resultaten vast in het levende onderzoekslogboek (`Docs/EXPERIMENTS.md`).
    - Draait `texel_tuner.exe` (met Stockfish 19 WDL-distillatie en `K`-schaalijking tegen evaluatie-optimisme) en schrijft `src/eval_weights.rs` **alleen** weg bij aantoonbare verbetering van `Val MSE`.
-2. **Strenge Kwaliteitsgates (`shamata_arena.exe`):**
-   - **Unit tests (`cargo test --release`):** Bewaken bitboards, `perft`, TT, SEE, MultiPV-contracten, `SHAMATA_JSON`-compatibiliteit, Elo-monotoniciteit en mat-bescherming.
+2. **Strenge Kwaliteitsgates (`shamata_arena.exe` & `tools/release_audit.ps1`):**
+   - **Unit tests (`cargo test --release --features lichess`):** Bewaken bitboards, `perft`, TT, SEE, MultiPV-contracten, `SHAMATA_JSON`-compatibiliteit, Elo-monotoniciteit, mat-bescherming en Lichess/trainer-integratie.
+   - **Pre-release gate (`tools/release_audit.ps1` / `.agents/skills/pre-release-audit/`):** Verifieert voor elke release `.gitignore`/secrets-hygiëne, `cargo fmt --check`, `cargo clippy --all-targets --features lichess -- -D warnings`, volledige tests en release-binaries.
    - **Suites:** `stability` (volatiliteit & flip-flops), `sts` (Strategic Test Suite), `tactics` en `tools/lichess_cases.epd` (concrete regressies uit echte partijen).
-   - **Matches & SPRT:** Korte en middellange partijen tegen voorgaande releases (`release/shamata-0.18.0.exe`) en Stockfish `UCI_LimitStrength`.
+   - **Matches & SPRT:** Primaire verificatie via `shamata_arena.exe sprt` (parallelle `concurrency`, 1-voor-1 geïsoleerde hypothese-tests) en matches tegen de meest recente release (`release/shamata-0.19.0.exe`) en Stockfish `UCI_LimitStrength`.
 
 ---
 
@@ -163,4 +169,4 @@ Gebruik deze checklist bij elke wijziging aan de engine, Lichess-bot of omliggen
 5. **Respecteer het `SHAMATA_JSON`-Contract:** Nieuwe telemetrie voor de app of Studio is altijd **additief**; bestaande velden worden nooit hernoemd of verwijderd.
 6. **Lichess Bot Past Zich aan per Tegenstandertype:** `shamata_lichess.exe` speelt automatisch `HumanGM` tegen mensen (voor natuurlijk, leerzaam spel) en `Objective` tegen `BOT`-accounts (voor eerlijke engine-kracht).
 7. **Trainingsdata Schoon Houden:** Partijen uit begrensde `UCI_LimitStrength`/`HumanMode`-kalibraties (`tools/human_calibration_matches.pgn`) worden strikt gescheiden gehouden van `tools/all_matches.pgn` zodat de Texel-tuner nooit leert van opzettelijke low-Elo fouten.
-8. **Elke Wijziging Wordt Gemeten:** Geen eval- of search-aanpassing gaat een release in zonder groene `cargo test --release`, build-check (`--features lichess`) en meetbare verificatie via `shamata_arena.exe`.
+8. **Elke Wijziging Wordt Gemeten:** Geen eval- of search-aanpassing gaat een release in zonder groene `cargo test --release --features lichess`, `tools/release_audit.ps1`, 1-voor-1 geïsoleerde `shamata_arena.exe sprt`-verificatie (vastgelegd in `Docs/EXPERIMENTS.md`) en voorafgaande CPU-veiligheidscheck (geen SPRT/benchmarks zolang `shamata_lichess.exe` live speelt).

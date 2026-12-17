@@ -31,18 +31,16 @@ Before running **any** `shamata_arena.exe` command (`sprt`, `match`, `tactics`, 
 ## Step-by-Step Procedure
 
 1. **Fetch Latest Games & Scan Telemetry (1 Command)**
-   Run [fetch_and_scan.ps1](./scripts/fetch_and_scan.ps1):
+   Run [fetch_and_scan.ps1](./scripts/fetch_and_scan.ps1) followed by `shamata_trainer`:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .agents\skills\lichess-rc-loop\scripts\fetch_and_scan.ps1
+   .\target\release\shamata_trainer.exe analyze --sf-top 10
    ```
-   This downloads all latest games of the authenticated bot account (`lichess.local.toml`) into `data/lichess_games/ShamataBot.pgn`, summarizes W/D/L per opponent & time control, and flags every move in `telemetry.jsonl` with:
-   - Evaluation drops `>= 90 cp` between consecutive moves,
-   - Sudden `0 cp -> <= -120 cp` horizon/repetition drops,
-   - Clock scrambles (`our_time_ms < 10000`).
+   `fetch_and_scan.ps1` downloads all latest games of the authenticated bot account (`lichess.local.toml`) into `data/lichess_games/ShamataBot.pgn` (retry with `BypassSandbox: true` if sandbox blocks `lichess.org`), and `shamata_trainer.exe` correlates `telemetry.jsonl` + PGNs, aggregates W/D/L, phase/cause patterns, and verifies the top swings with Stockfish.
 
 2. **Targeted Root-Cause Verification**
    - Extract the exact pre-blunder `fen` directly from `telemetry.jsonl` (or reconstruct from `ShamataBot.pgn`).
-   - Reproduce fast with `target/release/shamata.exe` (`go movetime 500`..`1000`) to determine whether the mistake comes from:
+   - Reproduce fast with `target/release/shamata.exe` (`go movetime 500`..`1000` or `go depth 14`) — **wait for `bestmove` before sending `quit`** (piping `quit` immediately on stdin aborts search at `depth 1 / nodes 0`) — to determine whether the mistake comes from:
      - **Evaluation (`src/eval.rs` / `src/eval_weights.rs`)**: static misassessment even at high depth,
      - **Search / Pruning (`src/search.rs` / `src/see.rs`)**: tactical reply pruned by LMP/futility/SEE or over-reduced by LMR,
      - **Config / Time / Mode (`lichess.toml`, `src/uci.rs`, `src/human.rs`)**: clock burn, ponder budget, or `HumanMode` vs `Objective` settings.
@@ -52,11 +50,11 @@ Before running **any** `shamata_arena.exe` command (`sprt`, `match`, `tactics`, 
      `.\target\release\shamata_arena.exe tactics .\target\release\shamata.exe 600 tools\lichess_cases.epd`
    - Always rebuild **with** `--features lichess` so `shamata_lichess.exe` does not stay stale:
      `cargo test --release --features lichess` and `cargo build --release --features lichess`
-   - Update the living release candidate plan (`Docs/PLAN_v0.19.md` or active `Docs/PLAN_v*.md`) with:
-     - Updated game table & telemetry observations,
-     - Implemented RC changes & rationale,
-     - Open hypotheses / backlog ideas,
+   - Check `release\` for the latest released version (`shamata-X.Y.0.exe`). If `PLAN_vX.Y.md` is already marked released, create/update the **next** RC plan (`Docs/PLAN_vX.(Y+1).md`) using the 5-section layout in `Docs/PLAN_TEMPLATE.md` (Dashboard, Checklist, Lichess Sessions, Verification, Release Checklist) instead of appending to the completed release plan. Keep detailed SPRT / A/B hypothesis results in `Docs/EXPERIMENTS.md`.
      - Exact PowerShell `shamata_arena.exe` match/SPRT commands for the user to run locally (never run long SPRT matches inside the agent).
+       - Always format user-facing PowerShell commands with `&` and **full quoted absolute paths** (the workspace path contains spaces).
+       - Always check **`release\` first** (and `baselines\` second) for the latest released `shamata-*.exe` baseline binary before generating commands.
+       - Prefer `shamata_arena.exe sprt` (with `concurrency=4` or higher and `tools\openings.epd`) over a fixed-count `match`, so verification runs in parallel and stops automatically at H0/H1.
 
 
 4. **Mandatory Pre-Release Enterprise Audit (Before Every Release / GitHub Tag)**

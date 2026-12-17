@@ -35,6 +35,11 @@ foreach ($entry in $requiredIgnores) {
 }
 Write-Host ".gitignore OK" -ForegroundColor Green
 
+$staleToolsPgn = Get-ChildItem -Path "tools" -Filter "*.pgn" -ErrorAction SilentlyContinue
+if ($staleToolsPgn) {
+    throw "Stale PGN file(s) found in tools\: $($staleToolsPgn.Name -join ', '). Run tools\cleanup.ps1."
+}
+
 # 3. Scan tracked source/config files for accidental secrets
 Write-Step "2/6 Scanning for hardcoded tokens or secrets"
 $secretMatches = Select-String -Path "src\**\*.rs", "lichess.toml", "tools\*.ps1" `

@@ -12,10 +12,11 @@
   - **Practical HumanGM Layer (`<= 12 cp` tie-break band)** with TT-warm path robustness, `auto_tp` cap (`<= 35%`) at full GM strength, and backwards-compatible `SHAMATA_JSON` studio telemetry (`pv_line`, `node_share`, `prophylaxis`, `eval_trajectory`).
   - **Native Lichess Bot (`shamata_lichess.exe`):** Optional `lichess` Cargo feature with `lichess.toml`, `LICHESS_TOKEN`, background pondering, hybrid Polyglot + 3–5pc Syzygy + Lichess Cloud 7-piece tablebases.
   - **100-Game Stockfish `2800` Calibration (`10s+0.1s`, `T=4`):** `Objective` **`+100.0 ± 64.5` Elo** (`+55 =18 -27`, `64.0%`, `LOS 99.9%`) and `HumanMode = true` **`+103.7 ± 66.1` Elo** (`+57 =15 -28`, `64.5%`, `LOS 99.9%`); **48/48 unit tests passing**.
-- **Phase 8 (v0.19.0 — Current):** Stockfish 19 WDL Calibration, Auto-Matchmaking & HumanMode Elo Curve —
+- **Phase 8 (v0.19.0):** Stockfish 19 WDL Calibration, Auto-Matchmaking & HumanMode Elo Curve —
   - **Stockfish 19 WDL Distillation (`texel_tuner.rs`):** Calibrated evaluation weights (`src/eval_weights.rs`) against Stockfish 19 `UCI_ShowWDL` (`K_sf = 0.01166`, `-7.17% Val MSE`) to eliminate centipawn optimism, plus automated `tools/auto_tune.ps1` pipeline.
   - **Search & Eval Fixes:** Pre-root 2-fold repetition distinction (`is_search_repetition`), doubled/blocked passed-pawn fixes, exchange-balance & trapped-queen penalties, 6th/7th-rank passer & `attacks_opp_queen` pruning exemptions (`5/7` on `tools/lichess_cases.epd`).
   - **Lichess Bot & Studio Telemetry:** Automatic `HumanMode` vs humans / `Objective` (`Balanced`) vs `BOT` accounts, `SHAMATA_JSON` full `pv` + `headline` + `MultiPV` up to 6 candidates, and `UCI_LimitStrength` Elo calibration (`1400`/`1600`/`2000`/`2400`).
+- **Phase 9 (v0.20.0 — Final Classical HCE Release):** Data-Driven Texel Recalibration (`84,221` quiet positions incl. 45 Lichess games + `12,000` SF19 WDL distillations, `Val MSE -8.05%`), **`+54.3 ± 35.0` Elo** (`LOS 99.9%` over 200 SPRT games vs `v0.19.0`), concluding the classical HCE era before transitioning to NNUE in a separate project.
 
 ## Planned Next
 - **2900+ Stockfish Calibration & CCRL Submission:** Run `2900` Elo calibration matches and submit `Shamata 0.18.0` to CCRL / CEGT rating lists.

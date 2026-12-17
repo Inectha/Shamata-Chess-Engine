@@ -34,7 +34,7 @@ Write-Host "=== [1/4] Fetching latest Lichess games & scanning telemetry ===" -F
 $pgnPath = Join-Path $dataDir "ShamataBot.pgn"
 $jsonlPath = Join-Path $dataDir "telemetry.jsonl"
 $uciLogPath = Join-Path $repoRoot "data\engine_logs\uci_telemetry.jsonl"
-$matchesPgnPath = Join-Path $repoRoot "tools\all_matches.pgn"
+$matchesPgnPath = Join-Path $repoRoot "data\all_matches.pgn"
 
 $hashParts = @()
 if (Test-Path $pgnPath) { $hashParts += (Get-FileHash $pgnPath -Algorithm SHA256).Hash }

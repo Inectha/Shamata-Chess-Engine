@@ -883,12 +883,12 @@ fn run_match(
     let mut wins = 0u32;
     let mut draws = 0u32;
     let mut losses = 0u32;
-    let mut pgn_file = File::create("tools/last_match.pgn").ok();
-    // Keep Texel tuner's tools/all_matches.pgn clean of deliberate low-Elo HumanMode mistakes.
+    let mut pgn_file = File::create("data/last_match.pgn").ok();
+    // Keep Texel tuner's data/all_matches.pgn clean of deliberate low-Elo HumanMode mistakes.
     let archive_pgn_path = if human_a || elo_a.is_some() || elo_b.is_some() {
-        "tools/human_calibration_matches.pgn"
+        "data/human_calibration_matches.pgn"
     } else {
-        "tools/all_matches.pgn"
+        "data/all_matches.pgn"
     };
     let mut all_pgn_file = OpenOptions::new()
         .create(true)
@@ -2081,7 +2081,7 @@ fn main() {
             let p = args
                 .get(2)
                 .map(String::as_str)
-                .unwrap_or("tools/all_matches.pgn");
+                .unwrap_or("data/all_matches.pgn");
             fix_pgn_file(p);
         }
         Some("sts") => {
@@ -2205,7 +2205,7 @@ fn main() {
             let eng_b = args
                 .get(3)
                 .map(String::as_str)
-                .unwrap_or("baselines/shamata-0.15.0.exe");
+                .unwrap_or("release/Archive/shamata-0.15.0.exe");
             let elo0: f64 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(0.0);
             let elo1: f64 = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(15.0);
             let max_games: usize = args.get(6).and_then(|s| s.parse().ok()).unwrap_or(400);

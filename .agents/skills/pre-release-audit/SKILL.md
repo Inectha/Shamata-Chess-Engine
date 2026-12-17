@@ -28,11 +28,10 @@ Vereist: **0 gefaalde** en **0 genegeerde** tests over `lib`, `shamata_arena` en
 ## 3. Static Analysis & Formatting
 Controleer waarschuwingen en opmaak:
 ```powershell
-cargo clippy --all-targets --features lichess
+cargo clippy --all-targets --features lichess -- -D warnings
 cargo fmt --check
 ```
-- **Blokkerend:** compiler-errors of kritieke clippy-fouten.
-- **Informatief:** bestaande stijllints (`manual_is_multiple_of`, `too_many_arguments`, etc.) of `cargo fmt`-diffs rapporteren in de audit-tabel.
+- **Blokkerend:** `.github/workflows/release.yml` vereist dat zowel `cargo fmt --check` als `cargo clippy --all-targets --features lichess -- -D warnings` foutloos slagen (gebruik desnoods `cargo fmt` en `cargo clippy --fix --allow-dirty --allow-staged --all-targets --features lichess`).
 
 ## 4. Release Build & Binary-verificatie
 Bouw altijd met `--features lichess` (zonder die flag wordt `shamata_lichess.exe` overgeslagen), verifieer de UCI-versiestring en kopieer naar `release/`:
@@ -48,8 +47,11 @@ Zorg dat `release\shamata-<version>.exe` en `release\shamata_lichess-<version>.e
 ## 5. Versie- & Documentatieconsistentie
 Controleer of het versienummer in `Cargo.toml` overeenkomt met:
 - `README.md` (titel, Quick Start, Historical Progression)
+- `release/README.txt` en `MANUAL.md` (worden meegeleverd in de release-ZIP van `release.yml`)
 - `Docs/ROADMAP.md` (huidige fase)
 - `Docs/PLAN_v<major>.<minor>.md` (status en afgeronde verificatieresultaten uit `data/lichess_games/arena_matches.log`)
 
-## 6. Rapporteren & GitHub-commando's aanleveren
-Presenteer een overzichtelijke audit-tabel (`PASS` / `INFO` / `FAIL`). Omdat `git.exe` van GitHub Desktop buiten de sandbox staat, geef je bij een geslaagde audit de exacte lokale PowerShell-commando's mee voor `git status -s`, `git add`, `git commit`, `git tag -a` en `git push origin main --follow-tags`.
+## 6. GitHub Commit, Tag & Push (via GitHub Desktop `git.exe`)
+1. Controleer `git status -s` en `git branch -vv` met GitHub Desktop's `git.exe` (`BypassSandbox: true`).
+2. Stage alleen broncode, config, workflows, skills en documentatie (geen grote PGN-logs in `tools/*.pgn` of lokale `.zip`-files).
+3. Zit je op een RC-branch (bijv. `rc/0.19.0-dev`), fast-forward `main` naar `HEAD` (`git branch -f main HEAD`) en push expliciet `origin main v<version>` (zo voorkom je `Everything up-to-date` bij `main --follow-tags` en triggert `.github/workflows/release.yml` automatisch).

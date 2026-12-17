@@ -117,6 +117,20 @@ fn resolve_telemetry_log_path(raw: &str) -> Option<PathBuf> {
     Some(p)
 }
 
+const MAX_UCI_TELEMETRY_BYTES: u64 = 10 * 1024 * 1024;
+
+fn rotate_telemetry_log_if_needed(path: &std::path::Path, max_bytes: u64) {
+    let Ok(meta) = fs::metadata(path) else { return };
+    if meta.len() < max_bytes {
+        return;
+    }
+    let mut rotated = path.as_os_str().to_os_string();
+    rotated.push(".1");
+    let rotated_path = PathBuf::from(rotated);
+    let _ = fs::remove_file(&rotated_path);
+    let _ = fs::rename(path, &rotated_path);
+}
+
 fn append_uci_telemetry(
     log_path: Option<&PathBuf>,
     board: &Board,
@@ -131,6 +145,7 @@ fn append_uci_telemetry(
             let _ = fs::create_dir_all(parent);
         }
     }
+    rotate_telemetry_log_if_needed(path, MAX_UCI_TELEMETRY_BYTES);
     let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) else {
         return;
     };
@@ -141,9 +156,9 @@ fn append_uci_telemetry(
     let uci = final_move.to_uci();
     let best_uci = result.best_move.to_uci();
     let pid = std::process::id();
-    let _ = writeln!(
-        f,
-        "{{\"event\":\"move\",\"ts_unix\":{ts_unix},\"game_id\":\"uci-{pid}\",\"fullmove\":{},\"fen\":\"{fen}\",\"uci\":\"{uci}\",\"best_uci\":\"{best_uci}\",\"eval_cp\":{},\"depth\":{},\"nodes\":{},\"think_ms\":{},\"human_mode\":{},\"style\":\"{}\"}}",
+    // Format into a single buffer so concurrent UCI processes write each line in one OS append.
+    let line = format!(
+        "{{\"event\":\"move\",\"ts_unix\":{ts_unix},\"game_id\":\"uci-{pid}\",\"fullmove\":{},\"fen\":\"{fen}\",\"uci\":\"{uci}\",\"best_uci\":\"{best_uci}\",\"eval_cp\":{},\"depth\":{},\"nodes\":{},\"think_ms\":{},\"human_mode\":{},\"style\":\"{}\"}}\n",
         board.fullmove,
         result.score,
         result.depth,
@@ -152,6 +167,7 @@ fn append_uci_telemetry(
         human_cfg.human_mode,
         human_cfg.style
     );
+    let _ = f.write_all(line.as_bytes());
 }
 
 pub fn run_uci_loop() {
@@ -927,5 +943,27 @@ mod tests {
         let usable = 2_000 - 150;
         assert!(scramble.soft_ms <= usable / 4);
         assert!(scramble.hard_ms <= usable / 2);
+    }
+
+    #[test]
+    fn rotate_telemetry_log_rotates_when_over_limit() {
+        let dir = std::env::temp_dir().join(format!("shamata_uci_rot_{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let log_path = dir.join("uci_telemetry.jsonl");
+        let rotated_path = dir.join("uci_telemetry.jsonl.1");
+        let _ = fs::remove_file(&log_path);
+        let _ = fs::remove_file(&rotated_path);
+
+        fs::write(&log_path, vec![b'x'; 64]).unwrap();
+        rotate_telemetry_log_if_needed(&log_path, 128);
+        assert!(log_path.exists(), "file below limit should not rotate");
+        assert!(!rotated_path.exists());
+
+        rotate_telemetry_log_if_needed(&log_path, 64);
+        assert!(!log_path.exists(), "file at/above limit should be moved");
+        assert!(rotated_path.exists(), "rotated .1 file should exist");
+
+        let _ = fs::remove_file(&rotated_path);
+        let _ = fs::remove_dir(&dir);
     }
 }

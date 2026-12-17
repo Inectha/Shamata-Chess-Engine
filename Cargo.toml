@@ -1,6 +1,6 @@
 [package]
 name = "shamata"
-version = "0.19.0"
+version = "0.20.0"
 edition = "2021"
 description = "Original UCI chess engine combining CCRL-grade search with human-like practicality and personality."
 
@@ -20,6 +20,11 @@ lichess = ["dep:ureq", "dep:native-tls", "dep:serde", "dep:serde_json", "dep:tom
 [[bin]]
 name = "shamata_lichess"
 path = "src/bin/shamata_lichess.rs"
+required-features = ["lichess"]
+
+[[bin]]
+name = "shamata_trainer"
+path = "src/bin/shamata_trainer.rs"
 required-features = ["lichess"]
 
 [profile.release]

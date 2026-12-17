@@ -1,7 +1,7 @@
 # Fetches latest Lichess games for the configured bot account and scans telemetry.jsonl for eval drops & clock scrambles.
 $ErrorActionPreference = "Stop"
 
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")
 Set-Location $repoRoot
 
 $outDir = Join-Path $repoRoot "data\lichess_games"
@@ -71,9 +71,15 @@ foreach ($tf in $telemetryFiles) {
         $prevEval = @{}
         $prevMove = @{}
         $sfChecks = 0
+        $malformedLines = 0
         foreach ($line in Get-Content $jsonlPath) {
             if ($line.Trim() -eq "") { continue }
-            $ev = $line | ConvertFrom-Json
+            try {
+                $ev = $line | ConvertFrom-Json
+            } catch {
+                $malformedLines++
+                continue
+            }
             if ($ev.event -eq "move" -and $null -ne $ev.eval_cp) {
                 $gid = $ev.game_id
                 $cur = [int]$ev.eval_cp

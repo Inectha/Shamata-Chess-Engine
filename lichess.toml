@@ -60,8 +60,8 @@ accept_bots = true
 max_challenger_rating = 0    # Optional static Elo cap (0 = disabled)
 max_rating_diff = 350        # Dynamic cap: decline challengers more than +Elo above ShamataBot (0 = off)
 
-# Proactive Auto-Matchmaker: disabled so Shamata focuses on incoming human & bot challenges
-auto_challenge_bots = false
+# Proactive Auto-Matchmaker: enabled to challenge online bots within +/- Elo range when idle
+auto_challenge_bots = true
 auto_challenge_idle_sec = 20                     # Seconds idle before looking for an opponent
 auto_challenge_interval_sec = 35                 # Minimum seconds between outgoing challenge attempts
 auto_challenge_rating_range = 350                # Target bots within +/- Elo of ShamataBot (widens to 600 if needed)
