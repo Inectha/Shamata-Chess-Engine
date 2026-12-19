@@ -13,6 +13,15 @@ Shamata is built completely from scratch in Rust with **zero neural networks** a
 
 ---
 
+## Project Status — Final Classical HCE Release (`v0.20.0`)
+
+**`Shamata v0.20.0` concludes the pure classical Hand-Crafted Evaluation (HCE) era.**
+
+- **Verified Strength Gain:** **`+54.3 ± 35.0` Elo** vs `v0.19.0` (`+68 =95 -37`, `57.8%`, `LOS 99.9%` over 200 SPRT games) with **`64/64` release tests** passing.
+- **Next Chapter:** Active engine development has moved to the separate **Shamata NNUE** project. `Shamata v0.20.0` remains frozen as a self-contained classical UCI engine & Lichess bot (ready for CCRL/CEGT submission).
+
+---
+
 ## Quick Start (Out-of-the-Box Windows Release)
 
 1. Download **`Shamata-0.20.0-Windows-x64.zip`** (or **`shamata-0.20.0.exe`**) from the [Releases](../../releases) page or `release/` folder.
@@ -165,7 +174,7 @@ $env:LICHESS_TOKEN = "<your-lichess-bot-token>"
 Requires Rust (`stable` toolchain, e.g. `rustc 1.75+`):
 
 ```powershell
-# Run all 48 unit tests (perft, WDL, MultiPV, Practical tie-break, JSON schema & tactical checks)
+# Run all 63 unit tests (perft, WDL, MultiPV, Practical tie-break, JSON schema & tactical checks)
 cargo test --release
 
 # Build pure UCI engine (target/release/shamata.exe)
@@ -186,10 +195,10 @@ cargo build --release --features lichess --bin shamata_lichess
 
 ```powershell
 # 1. Depth-stability & flip-flop benchmark (d6..d18) against a baseline binary
-.\target\release\shamata_arena.exe stability .\target\release\shamata.exe 18 tools\stability.epd .\release\shamata-0.17.0.exe
+.\target\release\shamata_arena.exe stability .\target\release\shamata.exe 18 tools\stability.epd .\release\shamata-0.20.0.exe
 
 # 2. GM decision & CP-deviation benchmark
-.\target\release\shamata_arena.exe gm-match .\target\release\shamata.exe 250 tools\gm_studio.epd .\release\shamata-0.17.0.exe
+.\target\release\shamata_arena.exe gm-match .\target\release\shamata.exe 250 tools\gm_studio.epd .\release\shamata-0.20.0.exe
 
 # 3. Tactical suite (120 positions) & Strategic Test Suite (STS)
 .\target\release\shamata_arena.exe tactics .\target\release\shamata.exe 250 tools\tactics.epd

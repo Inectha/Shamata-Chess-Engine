@@ -18,8 +18,8 @@ cloud_tablebase_url = "https://tablebase.lichess.ovh/standard"
 # ------------------------------------------------------------------------------
 # Engine & HumanGM Settings
 # ------------------------------------------------------------------------------
-threads = 4
-hash_mb = 256
+threads = 6
+hash_mb = 512
 move_overhead_ms = 150
 ponder = true
 verbose_uci = false
@@ -64,15 +64,18 @@ max_rating_diff = 350        # Dynamic cap: decline challengers more than +Elo a
 auto_challenge_bots = true
 auto_challenge_idle_sec = 20                     # Seconds idle before looking for an opponent
 auto_challenge_interval_sec = 35                 # Minimum seconds between outgoing challenge attempts
-auto_challenge_rating_range = 350                # Target bots within +/- Elo of ShamataBot (widens to 600 if needed)
+auto_challenge_rating_range = 300                # Target bots within +/- Elo of ShamataBot (widens up to 400 if needed)
 auto_challenge_rated = true                      # Send rated challenges
-auto_challenge_time_controls = ["180+2", "300+3"] # Cycles 3+2 (180+2) and 5+3 (300+3) Blitz (seconds+increment)
+auto_challenge_time_controls = ["300+3", "300+3", "180+2"] # Biased 2:1 toward 5+3 (best Lichess score: 50.0% vs 35.0% in 3+2)
 
 # ------------------------------------------------------------------------------
-# GM Etiquette & Chat
+# GM Etiquette & Social Chat (English)
 # ------------------------------------------------------------------------------
 greeting = true
-greeting_message = "Hello! I'm Shamata {version} — 100% classical Rust HCE ({mode} mode, GM sparring). Good luck & have fun!"
+greeting_message = "Hi! I'm Shamata {version} — 100% classical Rust HCE ({mode} mode). Good luck and have fun!"
+goodbye_message = "Good game! Thanks for playing with me — feel free to challenge me again anytime!"
+draw_accept_message = "Draw accepted — well played! Thanks for the game."
+resign_message = "Well played! I resign here. Good game!"
 
 abort_unstarted_sec = 45     # Auto-abort if opponent hasn't made their first move within 45s
 draw_accept_min_move = 20    # Consider draw offers starting from move 20

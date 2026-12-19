@@ -1325,11 +1325,15 @@ mod tests {
         zero_clk_sw.think_ms = Some(80);
         assert_eq!(classify_root_cause(&zero_clk_sw), RootCause::SearchTactic);
 
-        // Forced 1-legal-move responses (d <= 1, 0ms) should not be flagged as Time/Clock.
+        // Forced 1-legal-move responses (d <= 1, 0ms) should not be flagged as Time/Clock,
+        // even when remaining clock is below 10s.
         let mut forced_sw = base;
         forced_sw.depth = Some(1);
         forced_sw.think_ms = Some(0);
         forced_sw.our_time_ms = Some(116_000);
+        assert_eq!(classify_root_cause(&forced_sw), RootCause::SearchTactic);
+
+        forced_sw.our_time_ms = Some(4_000);
         assert_eq!(classify_root_cause(&forced_sw), RootCause::SearchTactic);
     }
 

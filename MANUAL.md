@@ -31,7 +31,7 @@ When `HumanMode = true` is enabled, Shamata evaluates the top candidate lines (`
 - **Native Lichess Bot:** `release/shamata_lichess.exe` + `release/lichess.toml` (with `LICHESS_TOKEN` env var or `lichess.local.toml`)
 - **Opening Book (Polyglot):** `release/books/gm2001.bin` (also in `books/gm2001.bin`)
 - **Endgame Tablebases (3-, 4-, and 5-piece Syzygy):** `syzygy/` (290 official files)
-- **Game Database (SAN PGN):** `tools/all_matches.pgn` (all arena calibration matches, including games against Stockfish)
+- **Game Database (SAN PGN):** `data/all_matches.pgn` (all arena calibration matches, including games against Stockfish)
 - **Previous Baselines:** `baselines/shamata-*.exe`
 
 ---
@@ -124,11 +124,11 @@ When **`HumanMode = true`** is enabled, Shamata outputs commentary using standar
 
 ### `shamata_arena.exe` (Benchmark & Match Runner)
 `target/release/shamata_arena.exe` provides built-in CLI tools for benchmarking and testing:
-- **Depth-stability & flip-flop suite:** `shamata_arena.exe stability target/release/shamata.exe 18 tools/stability.epd release/shamata-0.17.0.exe`
-- **GM decision & CP-deviation suite:** `shamata_arena.exe gm-match target/release/shamata.exe 250 tools/gm_studio.epd release/shamata-0.17.0.exe`
+- **Depth-stability & flip-flop suite:** `shamata_arena.exe stability target/release/shamata.exe 18 tools/stability.epd release/shamata-0.20.0.exe`
+- **GM decision & CP-deviation suite:** `shamata_arena.exe gm-match target/release/shamata.exe 250 tools/gm_studio.epd release/shamata-0.20.0.exe`
 - **Tactical & STS suites:** `shamata_arena.exe tactics target/release/shamata.exe 250 tools/tactics.epd` and `shamata_arena.exe sts target/release/shamata.exe 100 50 tools/sts.epd`
 - **Calibrated match:** `shamata_arena.exe match <engine_a> <engine_b> <games> <base_ms> <inc_ms> <elo_b> <threads_a> <book_a> [epd_file] [games_per_pos] [human]`
-- All completed arena games are automatically appended in full standard SAN PGN format to **`tools/all_matches.pgn`**.
+- All completed arena games are automatically appended in full standard SAN PGN format to **`data/all_matches.pgn`**.
 
 ### `shamata_lichess.exe` (Native Lichess Bot)
 Shamata includes a standalone Lichess Bot runner (`cargo build --release --features lichess --bin shamata_lichess`) configured via `lichess.toml`:
@@ -162,15 +162,15 @@ Shamata includes a standalone Lichess Bot runner (`cargo build --release --featu
 ## 9. GUI-Specific Setup Guides
 
 - **Shredder 13:**
-  - Install via `Extras -> Engines -> Install Engine` -> select `shamata-0.15.0.exe`.
+  - Install via `Extras -> Engines -> Install Engine` -> select `shamata-0.20.0.exe`.
   - For **Live Studio Commentary**, enable `HumanMode = true` in engine parameters and start **Infinite Analysis**. All `ShamataLive`, `Candidate`, `Why`, and `Shamata Choice` lines appear live in the bottom analysis pane.
   - For **Sparring**, enable `HumanMode = true`, `UCI_LimitStrength = true`, and set `UCI_Elo` (`800–3000`).
 - **Aquarium:**
-  - Add UCI engine `shamata-0.15.0.exe` in the `Engines` tab.
+  - Add UCI engine `shamata-0.20.0.exe` in the `Engines` tab.
   - Remember: **`UCI_Elo` is only active when `UCI_LimitStrength` is checked (`✓`).** Leave `UCI_LimitStrength` unchecked for full ~2950–3000 tournament strength, and set `MultiPV = 1` for matches (`MultiPV = 4` is only for analysis).
   - The top-table `Rating` column in Aquarium is a manual display label only; it does not limit engine strength.
 - **Arena / Lucas Chess / En Croissant / ChessBase:**
-  - Add `shamata-0.15.0.exe` as a UCI engine, set `Threads` to your physical cores, `Hash` to `128–256` MB, `OwnBook = true`, and `SyzygyPath` to your `syzygy` directory.
+  - Add `shamata-0.20.0.exe` as a UCI engine, set `Threads` to your physical cores, `Hash` to `128–256` MB, `OwnBook = true`, and `SyzygyPath` to your `syzygy` directory.
 
 ---
 
@@ -220,7 +220,7 @@ When `HumanMode = true` and `BroadcastJson = true` are set, Shamata emits a sing
 
 ### Building from Source
 1. Install Rust (`rustup`, Windows GNU or MSVC toolchain).
-2. Run `cargo test --release` to verify all 48 unit tests (perft, incremental Zobrist & PSQT, staged movegen, WAC tactics, MultiPV 2.0, Practical tie-break, and `SHAMATA_JSON` schema).
+2. Run `cargo test --release` to verify all 63 unit tests (perft, incremental Zobrist & PSQT, staged movegen, WAC tactics, MultiPV 2.0, Practical tie-break, and `SHAMATA_JSON` schema).
 3. Run `cargo build --release --bin shamata` to produce `target/release/shamata.exe` (and `cargo build --release --features lichess --bin shamata_lichess` for the native Lichess bot).
 
 ### Troubleshooting FAQ

@@ -16,8 +16,8 @@
   - **Stockfish 19 WDL Distillation (`texel_tuner.rs`):** Calibrated evaluation weights (`src/eval_weights.rs`) against Stockfish 19 `UCI_ShowWDL` (`K_sf = 0.01166`, `-7.17% Val MSE`) to eliminate centipawn optimism, plus automated `tools/auto_tune.ps1` pipeline.
   - **Search & Eval Fixes:** Pre-root 2-fold repetition distinction (`is_search_repetition`), doubled/blocked passed-pawn fixes, exchange-balance & trapped-queen penalties, 6th/7th-rank passer & `attacks_opp_queen` pruning exemptions (`5/7` on `tools/lichess_cases.epd`).
   - **Lichess Bot & Studio Telemetry:** Automatic `HumanMode` vs humans / `Objective` (`Balanced`) vs `BOT` accounts, `SHAMATA_JSON` full `pv` + `headline` + `MultiPV` up to 6 candidates, and `UCI_LimitStrength` Elo calibration (`1400`/`1600`/`2000`/`2400`).
-- **Phase 9 (v0.20.0 — Final Classical HCE Release):** Data-Driven Texel Recalibration (`84,221` quiet positions incl. 45 Lichess games + `12,000` SF19 WDL distillations, `Val MSE -8.05%`), **`+54.3 ± 35.0` Elo** (`LOS 99.9%` over 200 SPRT games vs `v0.19.0`), concluding the classical HCE era before transitioning to NNUE in a separate project.
+- **Phase 9 (v0.20.0 — Final Classical HCE Release):** Data-Driven Texel Recalibration (`84,221` quiet positions incl. 45 Lichess games + `12,000` SF19 WDL distillations, `Val MSE -8.05%`), **`+54.3 ± 35.0` Elo** (`+68 =95 -37`, `57.8%`, `LOS 99.9%`, `LLR: +2.30` over 200 SPRT games vs `v0.19.0`), **`63/63` unit tests passing**, concluding the classical HCE era before transitioning to NNUE in a separate project.
 
-## Planned Next
-- **2900+ Stockfish Calibration & CCRL Submission:** Run `2900` Elo calibration matches and submit `Shamata 0.18.0` to CCRL / CEGT rating lists.
-- **Lichess Bot Live Rating & Telemetry:** Run `shamata_lichess.exe` on Lichess and tune opening book / time-management ergonomics from live games.
+## Classical HCE Line — Concluded (`v0.20.0`)
+- **Status:** The pure classical HCE era is **Concluded (`v0.20.0`)**. Active engine development has transitioned to the separate **Shamata NNUE** project.
+- **CCRL / CEGT & Lichess:** `Shamata 0.20.0` remains frozen and ready for CCRL / CEGT rating list submission, as well as optional live Lichess bot play via `shamata_lichess.exe`.

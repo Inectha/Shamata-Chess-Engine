@@ -9,7 +9,7 @@
 
 | ID | Datum | Iteratie | Hypothese / Scope | Tijdcontrole | Score (`W/D/L`) | Elo (`±95%`) | LLR | Besluit |
 | :-: | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
-| **Exp 5** | 2026-12-17 | `v0.20` | **Texel Tuning** (`84.221` pos incl. `ShamataBot.pgn` + `12k` SF19 WDL) | `10000+200ms` | *loopt…* | *loopt…* | *loopt…* | 🔄 **SPRT loopt** (`Val MSE -8.05%`) |
+| **Exp 5** | 2026-12-17 | `v0.20` | **Texel Tuning** (`84.221` pos incl. `ShamataBot.pgn` + `12k` SF19 WDL) | `10000+200ms` | `+68 =95 -37` (`57.8%`) | `+54.3 ± 35.0` | `+2.30` | ✅ **Behouden** (`LOS 99.9%`, 200g, `63/63` tests) |
 | **Exp 4** | 2026-12-16 | `v0.19` | `HumanMode=true` vs `Objective` tegen bots | `5000+100ms` | `+46 =93 -61` (`46.2%`) | `-26.1 ± 35.4` | `-1.34` | ❌ **Behoud `Objective` vs bots** (`INCONCLUSIVE`, 200g) |
 | **Exp 2** | 2026-12-16 | `v0.19` | `src/uci.rs`: milde klokconservering middenspel (`mtg`/`hard_cap`) | `5000+100ms` | `+43 =109 -48` (`48.8%`) | `-8.7 ± 32.6` | `-0.61` | ❌ **Teruggedraaid** (`INCONCLUSIVE`, 200g) |
 | **Exp 3** | 2026-12-16 | `v0.19` | `src/search.rs`: pruning-bescherming bij koningsaanvallen | `2000+50ms` | `+111 =176 -113` (`49.8%`) | `-1.7 ± 25.5` | `-0.38` | ❌ **Teruggedraaid** (`INCONCLUSIVE`, 400g) |
@@ -18,13 +18,14 @@
 
 ---
 
-## 2. Actieve Iteratie — `v0.20` (`2026-12-17`)
+## 2. Afgeronde Iteratie — `v0.20` (`2026-12-17`)
 
 ### Exp 5 — Datagedreven Texel Tuning (`src/eval_weights.rs`)
 - **Aanleiding:** Conclusie uit Iteratie 1 dat handmatige eindspelschaling en klok-afknijping contraproductief waren; structurele eval-winst moet uit `texel_tuner.exe` komen.
 - **Wijziging:** `texel_tuner.exe` gedraaid met `ShamataBot.pgn` (`777` posities uit 45 Lichess-partijen), `all_matches.pgn` (`51.494` posities) en `TWIC >= 2600` (`84.221` unieke posities totaal + `12.000` Stockfish 19 WDL-distillaties).
 - **Offline metriek:** `Val MSE: 0.137709 -> 0.126622 (-8.0514% vs Prior)` · `63/63` tests geslaagd · `lichess_cases.epd`: `4/9` (`44.4%`) @ `600ms`.
-- **SPRT-verificatie (lopend tegen `release/shamata-0.19.0.exe`):** `H0=+0.0`, `H1=+15.0`, `10000+200ms`, `C=4`.
+- **SPRT-verificatie (tegen `release/shamata-0.19.0.exe`):** `H0=+0.0`, `H1=+15.0`, `10000+200ms`, `C=4` → **`+68 =95 -37` (`57.8%`) | Elo: `+54.3 ± 35.0` | LOS: `99.9%` | LLR: `+2.30 [-2.94, 2.94]`** (200g).
+- **Release-binaries:** `release/shamata-0.20.0.exe` en `release/shamata_lichess-0.20.0.exe` gebouwd (`63/63` unit tests geslaagd).
 
 ---
 
@@ -103,4 +104,4 @@
 - **Tuning-resultaat:** `Val MSE: 0.137709 -> 0.126622 (-8.0514% vs Prior)` in `300` epochs (`K = 0.01165`).
 - **Lokale SPRT-verificatie (`shamata.exe` vs `release/shamata-0.19.0.exe`, `10000+200ms`, `concurrency=4`, `H0=0, H1=15`, max `200` partijen):**
   - **Uitslag:** **`Score: +68 =95 -37 (57.8%) | Elo: +54.3 +/- 35.0 | LOS: 99.9% | LLR: +2.30 [-2.94, 2.94]`** (gestopt op max 200 partijen; statistisch **`99.9%` LOS** en **`+54.3` Elo** sterker dan `v0.19.0`).
-- **Conclusie:** Grote, datagedreven sprong voorwaarts — de nieuwe gewichten blijven behouden als basis voor `v0.20.0-RC1`.
+- **Conclusie:** Grote, datagedreven sprong voorwaarts — de nieuwe gewichten blijven behouden voor `v0.20.0` (`release/shamata-0.20.0.exe` en `release/shamata_lichess-0.20.0.exe` gebouwd, `63/63` unit tests geslaagd).

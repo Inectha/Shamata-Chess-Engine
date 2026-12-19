@@ -4,18 +4,18 @@
 
 | Onderdeel | Status |
 | :--- | :--- |
-| **Versie / Fase** | **`v0.20.0` Release Gereed — Final Classical HCE Release** (`2026-12-17`) |
+| **Versie / Fase** | **Afgerond (`v0.20.0` — Final Classical HCE Release)** |
 | **Baseline** | `release/shamata-0.19.0.exe` |
-| **SPRT vs Baseline** | Loopt (`+10 =16 -6` na 32/200 partijen, `+43.7 ± 87.0` Elo) |
+| **SPRT vs Baseline** | Afgerond (`+68 =95 -37`, `57,8%`, **`+54.3 ± 35.0` Elo**, `LOS: 99,9%`, `LLR: +2.30`) |
 | **Tactics (`lichess_cases.epd`)** | `4/9 (44,4%)` @ `600ms` (na Texel-tuning; `6/9` vóór tuning) |
-| **Volgende stap** | SPRT afronden, resultaat loggen in [EXPERIMENTS.md](EXPERIMENTS.md) en open eindspel/koningsveiligheid-cases aanpakken |
+| **Volgende stap** | Afgerond (`release_audit.ps1` 6/6 geslaagd; `64/64` release tests ok; klaar voor GitHub closeout) |
 
 ---
 
 ## 2. Doelen & Checklist
 
 - [x] **Lichess PGN-sync & Texel-tuning:** `fetch_and_scan.ps1`-pad gefixt, `ShamataBot.pgn` (45 partijen) opgehaald en `eval_weights.rs` opnieuw getuned (`Val MSE -8.05%`, `63/63` tests ok).
-- [ ] **SPRT-verificatie nieuwe gewichten:** Match tegen `v0.19.0` afronden en beoordelen.
+- [x] **SPRT-verificatie nieuwe gewichten:** Match tegen `v0.19.0` afgerond (`+68 =95 -37`, `57,8%`, `+54.3 ± 35.0` Elo, `LOS: 99,9%`, `LLR: +2.30`).
 - [ ] **`shamata_trainer.rs` opschonen:** Geforceerde 1-zetters (`depth == 1 && think_ms == 0`) uitsluiten van `Time/Clock`-blunderflags.
 - [ ] **Eindspel & koningsveiligheid:** Open cases `pmQFvBXB` (`30. Rab1`), `Kwirfxpw` (`63...Re5`), `2Tz9p1P2` (R+OCB) en `5eNtlrTl` (`25. Be1`) onderzoeken.
 - [ ] **Matchmaking (`lichess.toml`):** Optioneel `auto_challenge_rating_range` / `max_rating_diff` aanscherpen om `3000+`-bots te vermijden.
@@ -50,7 +50,7 @@
 
 ## 5. Release-checklist (`v0.20.0`)
 
-- [ ] `powershell -ExecutionPolicy Bypass -File tools\release_audit.ps1` geslaagd
-- [ ] `Cargo.toml`, `README.md` en `Docs/ROADMAP.md` bijgewerkt
-- [ ] Release-binary opgeslagen in `release\shamata-0.20.0.exe`
+- [x] `powershell -ExecutionPolicy Bypass -File tools\release_audit.ps1` geslaagd (6/6 checks)
+- [x] `Cargo.toml`, `README.md` en `Docs/ROADMAP.md` bijgewerkt (`63/63` unit tests geslaagd)
+- [x] Release-binaries opgeslagen in `release\shamata-0.20.0.exe` en `release\shamata_lichess-0.20.0.exe`
 - **Resultaat (`2026-12-17`, `200/200` partijen @ `10s + 0.2s`, `concurrency=4`):** **`+68 =95 -37` (`57,8%`)**, **`+54.3 ± 35.0` Elo** (**`LOS: 99,9%`**, `LLR: +2.30 [-2.94, 2.94]`). Overtuigende sterktewinst van de nieuwe `texel_tuner.exe`-gewichten t.o.v. `v0.19.0`.

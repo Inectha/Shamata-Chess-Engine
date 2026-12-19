@@ -646,16 +646,18 @@ fn parse_setoption(cmd: &str, options: &mut EngineOptions) {
                 options.multi_pv = mpv.clamp(1, 10);
             }
         }
-        "OwnBook" => options.own_book = value == "true",
+        "OwnBook" => options.own_book = value.eq_ignore_ascii_case("true"),
         "BookFile" => {
             if !value.is_empty() {
                 options.book_file = value.to_string();
             }
         }
         "SyzygyPath" => {
-            if value != "<empty>" {
-                options.syzygy_path = value.to_string();
-            }
+            options.syzygy_path = if value == "<empty>" {
+                String::new()
+            } else {
+                value.to_string()
+            };
         }
         "TelemetryLog" => {
             options.telemetry_log = if value == "<empty>" {
@@ -665,14 +667,14 @@ fn parse_setoption(cmd: &str, options: &mut EngineOptions) {
             };
         }
         "UCI_ShowWDL" => options.human.show_wdl = value.eq_ignore_ascii_case("true"),
-        "UCI_LimitStrength" => options.human.limit_strength = value == "true",
+        "UCI_LimitStrength" => options.human.limit_strength = value.eq_ignore_ascii_case("true"),
         "UCI_Elo" => {
             if let Ok(elo) = value.parse::<u16>() {
                 options.human.elo = elo.clamp(800, 3000);
             }
         }
-        "HumanMode" => options.human.human_mode = value == "true",
-        "BroadcastJson" => options.human.broadcast_json = value == "true",
+        "HumanMode" => options.human.human_mode = value.eq_ignore_ascii_case("true"),
+        "BroadcastJson" => options.human.broadcast_json = value.eq_ignore_ascii_case("true"),
         "Style" => options.human.style = value.to_string(),
         "SparringFocus" => options.human.sparring_focus = value.to_string(),
         "TimePressure" => {
@@ -965,5 +967,40 @@ mod tests {
 
         let _ = fs::remove_file(&rotated_path);
         let _ = fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn parse_setoption_boolean_case_insensitive_and_syzygy_empty() {
+        let mut options = EngineOptions::default();
+
+        parse_setoption("setoption name OwnBook value FALSE", &mut options);
+        assert!(!options.own_book);
+        parse_setoption("setoption name OwnBook value True", &mut options);
+        assert!(options.own_book);
+
+        parse_setoption("setoption name UCI_LimitStrength value TRUE", &mut options);
+        assert!(options.human.limit_strength);
+        parse_setoption("setoption name UCI_LimitStrength value False", &mut options);
+        assert!(!options.human.limit_strength);
+
+        parse_setoption("setoption name HumanMode value True", &mut options);
+        assert!(options.human.human_mode);
+        parse_setoption("setoption name HumanMode value FALSE", &mut options);
+        assert!(!options.human.human_mode);
+
+        parse_setoption("setoption name BroadcastJson value TRUE", &mut options);
+        assert!(options.human.broadcast_json);
+        parse_setoption("setoption name BroadcastJson value false", &mut options);
+        assert!(!options.human.broadcast_json);
+
+        parse_setoption("setoption name UCI_ShowWDL value True", &mut options);
+        assert!(options.human.show_wdl);
+        parse_setoption("setoption name UCI_ShowWDL value FALSE", &mut options);
+        assert!(!options.human.show_wdl);
+
+        parse_setoption("setoption name SyzygyPath value C:\\tb", &mut options);
+        assert_eq!(options.syzygy_path, "C:\\tb");
+        parse_setoption("setoption name SyzygyPath value <empty>", &mut options);
+        assert!(options.syzygy_path.is_empty());
     }
 }

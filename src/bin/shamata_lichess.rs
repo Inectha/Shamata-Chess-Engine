@@ -90,6 +90,9 @@ pub struct BotConfig {
     // GM Etiquette
     pub greeting: bool,
     pub greeting_message: String,
+    pub goodbye_message: String,
+    pub draw_accept_message: String,
+    pub resign_message: String,
     pub abort_unstarted_sec: u64,
     pub draw_accept_min_move: u16,
     pub draw_accept_max_cp: i32,
@@ -151,8 +154,13 @@ impl Default for BotConfig {
             auto_challenge_time_controls: vec!["180+2".to_string(), "300+3".to_string()],
 
             greeting: true,
-            greeting_message: "Hello! I'm Shamata {version} (100% classical HCE, HumanGM {style}). Good luck & have fun!"
+            greeting_message: "Hi! I'm Shamata {version} (100% classical Rust HCE, {mode} mode). Good luck and have fun!"
                 .to_string(),
+            goodbye_message: "Good game! Thanks for playing with me — feel free to challenge me again anytime!"
+                .to_string(),
+            draw_accept_message: "Draw accepted — well played! Thanks for the game."
+                .to_string(),
+            resign_message: "Well played! I resign here. Good game!".to_string(),
             abort_unstarted_sec: 45,
             draw_accept_min_move: 20,
             draw_accept_max_cp: 0,
@@ -1899,6 +1907,12 @@ fn run_game_session(
                 );
                 println!("{fin_line}");
                 append_engine_log(&cfg, &fin_line);
+                if state_payload.status != "aborted"
+                    && state_payload.status != "noStart"
+                    && !cfg.goodbye_message.trim().is_empty()
+                {
+                    client.send_chat(&game_id, "player", cfg.goodbye_message.trim());
+                }
                 append_telemetry_jsonl(
                     &cfg,
                     &json!({
@@ -1962,6 +1976,9 @@ fn run_game_session(
                 );
                 let _ = client.handle_draw_offer(&game_id, accept);
                 if accept {
+                    if !cfg.draw_accept_message.trim().is_empty() {
+                        client.send_chat(&game_id, "player", cfg.draw_accept_message.trim());
+                    }
                     continue;
                 }
             }
@@ -2241,6 +2258,9 @@ fn run_game_session(
                     if accept { "ACCEPT" } else { "DECLINE" }
                 );
                 if accept && client.handle_draw_offer(&game_id, true).is_ok() {
+                    if !cfg.draw_accept_message.trim().is_empty() {
+                        client.send_chat(&game_id, "player", cfg.draw_accept_message.trim());
+                    }
                     moved_for_ply = Some(ply_count);
                     continue;
                 } else if !accept {
@@ -2258,6 +2278,9 @@ fn run_game_session(
                             board.fullmove, our_eval_cp, bad_eval_streak
                         );
                         if client.resign_game(&game_id).is_ok() {
+                            if !cfg.resign_message.trim().is_empty() {
+                                client.send_chat(&game_id, "player", cfg.resign_message.trim());
+                            }
                             break 'stream_loop;
                         }
                     }
@@ -2848,7 +2871,8 @@ fn select_online_bot_candidate<'a>(
     now: Instant,
     pick_cursor: usize,
 ) -> Option<(&'a OnlineBotEntry, u32)> {
-    for range in [rating_range, rating_range.saturating_add(250).max(550)] {
+    let widened_range = rating_range.saturating_add(100).min(400).max(rating_range);
+    for range in [rating_range, widened_range] {
         let mut eligible: Vec<(&OnlineBotEntry, u32, u32)> = bots
             .iter()
             .filter(|b| {
@@ -3441,6 +3465,25 @@ mod tests {
         .expect("must pick eligible bot");
         assert_eq!(picked.username, "KirinChessBot");
         assert_eq!(r, 2540);
+
+        // Widening is capped at 400 Elo so 3000+ bots are not matched when we are ~2450.
+        let high_bots: Vec<OnlineBotEntry> = vec![serde_json::from_str(
+            r#"{"id":"stockdory","username":"StockDory","perfs":{"blitz":{"rating":3028}}}"#,
+        )
+        .unwrap()];
+        assert!(select_online_bot_candidate(
+            &high_bots,
+            "shamatabot",
+            2450,
+            300,
+            180,
+            2,
+            &blocked,
+            &cooldowns,
+            now,
+            0,
+        )
+        .is_none());
     }
 
     #[test]
